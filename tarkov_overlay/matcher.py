@@ -22,6 +22,10 @@ STOPWORDS = {
     "scabbard", "search", "filter", "sort", "weight", "overall", "health", "skills", "trading",
     "hideout", "character", "messenger", "flea", "market", "traders", "handbook", "inventory",
     "loot", "x", "ok", "back", "next", "ready", "examine", "use", "discard", "fold", "unload",
+    # tabs / slot labels / dogtag faction text seen on the real gear screen
+    "map", "gear", "tasks", "achievements", "overall", "sling", "onsling", "onback", "dogtag",
+    "usec", "bear", "spec", "pouch", "quickuse", "specialslots", "pmcbody", "scavbody",
+    "eyewear", "sheath", "earpiece", "armband", "headwear", "pmc", "scav", "body",
 }
 
 MAX_SPAN = 4

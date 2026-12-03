@@ -35,10 +35,11 @@ class Settings:
     scan_interval_ms: int = 1200
     only_when_tarkov_focused: bool = True
     monitor: int = 1                    # mss monitor index (1 = primary)
-    ocr_backend: str = "auto"           # auto / windows / tesseract
-    ocr_upscale: float = 2.0
+    ocr_backend: str = "auto"           # auto (= rapidocr, then windows, tesseract) / rapidocr / windows / tesseract
+    ocr_upscale: float = 1.0
     slot_px_at_1080: float = 63.0       # inventory slot size at 1080p, scaled by screen height
     fuzzy_match: bool = True
+    ignore_top_frac: float = 0.05       # tab bar / FPS counter: never items, often false matches
 
     # what to show
     new_items_only: bool = True         # your inventory: only items that weren't there at the baseline
@@ -76,11 +77,14 @@ class ConfigStore:
                         setattr(s, k, v)
             except Exception as e:  # corrupt file -> keep defaults
                 print(f"[config] could not read settings: {e}")
+        if s.settings_version < 5:
+            # v5: new OCR engine (RapidOCR) reads best at native size.
+            s.ocr_backend, s.ocr_upscale = "auto", 1.0
         if s.settings_version < 4:
             # One-time switch: you asked for the Seasonal market. After this, whatever
             # you pick in Settings -> Market is kept.
             s.market = "pvp-season"
-            s.settings_version = 4
+        s.settings_version = 5
         return s
 
     def save(self):

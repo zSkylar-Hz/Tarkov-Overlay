@@ -329,7 +329,7 @@ class SettingsTab(QWidget):
         f.addRow("Scan every", self.interval)
         self.monitor = QSpinBox(minimum=1, maximum=8, value=s.monitor)
         f.addRow("Monitor (1 = primary)", self.monitor)
-        self.ocr = QComboBox(); self.ocr.addItems(["auto", "windows", "tesseract"]); self.ocr.setCurrentText(s.ocr_backend)
+        self.ocr = QComboBox(); self.ocr.addItems(["auto", "rapidocr", "windows", "tesseract"]); self.ocr.setCurrentText(s.ocr_backend)
         f.addRow("OCR engine", self.ocr)
         self.upscale = QDoubleSpinBox(minimum=1.0, maximum=3.0, singleStep=0.25, value=s.ocr_upscale)
         f.addRow("OCR upscale (higher = better on small text, slower)", self.upscale)
@@ -422,7 +422,11 @@ class Panel(QMainWindow):
         self.data_status = QLabel()
         w = QWidget(); lay = QVBoxLayout(w)
         lay.addWidget(tabs)
+        from .updater import installed_sha
+        ver = QLabel(f"version {installed_sha()[:7] or 'dev'}")
+        ver.setStyleSheet("color: #888;")
         bar = QHBoxLayout(); bar.addWidget(self.data_status); bar.addStretch(); bar.addWidget(self.status)
+        bar.addWidget(ver)
         lay.addLayout(bar)
         self.setCentralWidget(w)
 

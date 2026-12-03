@@ -67,7 +67,17 @@ class DataLoader(QObject):
         threading.Thread(target=work, daemon=True).start()
 
 
+def lower_priority():
+    """Run below normal priority so OCR never steals CPU time from the game."""
+    if sys.platform == "win32":
+        import ctypes
+        BELOW_NORMAL_PRIORITY_CLASS = 0x4000
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(),
+                                                BELOW_NORMAL_PRIORITY_CLASS)
+
+
 def main():
+    lower_priority()
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setStyle("Fusion")

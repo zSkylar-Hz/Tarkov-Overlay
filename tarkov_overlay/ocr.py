@@ -39,6 +39,45 @@ class OcrBackend:
         raise NotImplementedError
 
 
+class RapidOcr(OcrBackend):
+    """RapidOCR (PaddleOCR models on onnxruntime): best accuracy on Tarkov's tiny item text.
+    pip-installable, runs on the CPU, capped to a couple of threads so the game keeps its FPS."""
+    name = "rapidocr"
+
+    def __init__(self):
+        from rapidocr_onnxruntime import RapidOCR
+        import numpy as np
+        self._np = np
+        try:
+            self._eng = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
+        except TypeError:  # older versions don't take thread options
+            self._eng = RapidOCR()
+
+    def recognize(self, img, scale):
+        im = img.convert("RGB")
+        if scale and abs(scale - 1.0) > 0.01:
+            im = im.resize((int(im.width * scale), int(im.height * scale)), Image.Resampling.LANCZOS)
+        res, _ = self._eng(self._np.array(im))
+        lines = []
+        for box, text, score in res or []:
+            text = (text or "").strip()
+            if not text or float(score) < 0.5:
+                continue
+            xs = [p[0] for p in box]
+            ys = [p[1] for p in box]
+            x0, y0, w, h = min(xs) / scale, min(ys) / scale, (max(xs) - min(xs)) / scale, (max(ys) - min(ys)) / scale
+            # One box per text region; split into words with proportional positions.
+            parts = text.split()
+            total = max(1, len(text))
+            words, pos = [], 0
+            for part in parts:
+                start = text.find(part, pos)
+                words.append(Word(part, x0 + w * start / total, y0, w * len(part) / total, h))
+                pos = start + len(part)
+            lines.append(words)
+        return lines
+
+
 class WindowsOcr(OcrBackend):
     """Uses the OCR engine built into Windows 10/11 (fast, no install). Needs `pip install winocr`."""
     name = "windows"
@@ -102,7 +141,8 @@ def _get(obj, key):
 
 
 def make_backend(pref: str) -> OcrBackend:
-    order = {"windows": [WindowsOcr], "tesseract": [TesseractOcr]}.get(pref, [WindowsOcr, TesseractOcr])
+    order = {"rapidocr": [RapidOcr], "windows": [WindowsOcr], "tesseract": [TesseractOcr]}.get(
+        pref, [RapidOcr, WindowsOcr, TesseractOcr])
     errors = []
     for cls in order:
         try:

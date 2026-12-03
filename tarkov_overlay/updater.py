@@ -30,12 +30,21 @@ def _sha(path: Path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
+DEFAULT_REPO = "zSkylar-Hz/Tarkov-Overlay"
+
+
 def source():
+    """Repo to update from. Falls back to the default if the file is missing, empty, or names
+    the repo's old (pre-rename) name, so an old install can never get stuck."""
+    repo, branch = "", "main"
     try:
         src = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
-        return (src.get("repo") or "").strip(), (src.get("branch") or "main").strip()
+        repo, branch = (src.get("repo") or "").strip(), (src.get("branch") or "main").strip()
     except Exception:
-        return "", "main"
+        pass
+    if not repo or repo.lower() == DEFAULT_REPO.lower():
+        repo = DEFAULT_REPO
+    return repo, branch
 
 
 def installed_sha():
@@ -46,7 +55,7 @@ def installed_sha():
 
 
 _FLAGS = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
-REQUIRED_IMPORTS = "import PyQt6.QtWidgets, mss, rapidfuzz, requests, PIL, pynput" + (
+REQUIRED_IMPORTS = "import PyQt6.QtWidgets, mss, rapidfuzz, requests, PIL, pynput, rapidocr_onnxruntime" + (
     ", winocr" if sys.platform == "win32" else "")
 
 

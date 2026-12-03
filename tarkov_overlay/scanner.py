@@ -70,7 +70,9 @@ class Scanner(QThread):
                     img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
                     lines = self._backend.recognize(img, s.ocr_upscale)
                     slot_px = s.slot_px_at_1080 * mon["height"] / 1080.0
-                    all_matches = self.matcher.match(lines, slot_px, fuzzy=s.fuzzy_match)
+                    top = mon["height"] * s.ignore_top_frac
+                    lines = [[w for w in ln if w.y > top] for ln in lines]
+                    all_matches = self.matcher.match([ln for ln in lines if ln], slot_px, fuzzy=s.fuzzy_match)
                     matches = self.tracker.filter(all_matches, mon["width"], mon["height"], s, slot_px)
                     if self.debug_next:
                         self.debug_next = False
