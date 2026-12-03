@@ -7,7 +7,7 @@ $ProgressPreference = 'SilentlyContinue'
 $Root = Join-Path $env:LOCALAPPDATA 'TarkovOverlay'
 $App  = Join-Path $Root 'app'
 $Here = $PSScriptRoot   # empty when run via the one-line "irm ... | iex" install
-$Repo = 'zSkylar-Hz/tarkov-overlay'
+$Repo = 'zSkylar-Hz/Tarkov-Overlay'
 
 function Say($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 

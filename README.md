@@ -37,7 +37,7 @@ All of these can be switched on/off under *Settings → What to show*.
 Open **PowerShell** (Start menu → type "PowerShell" → Enter), paste this line and press Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/zSkylar-Hz/tarkov-overlay/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/zSkylar-Hz/Tarkov-Overlay/main/install.ps1 | iex
 ```
 
 That installs Python 3.12 if you don't have it, plus everything else, and sets the overlay to
@@ -51,7 +51,7 @@ starts when you log into Windows. When `EscapeFromTarkov.exe` starts, the overla
 away, and it closes when Tarkov does. The control panel starts minimized: press **F10** to open
 it. Log: `%APPDATA%\TarkovOverlay\launcher.log`.
 
-**Auto-update:** the launcher checks `zSkylar-Hz/tarkov-overlay` every 10 minutes and when
+**Auto-update:** the launcher checks `zSkylar-Hz/Tarkov-Overlay` every 10 minutes and when
 Tarkov starts. A new version is downloaded and installed by itself, with any new dependencies.
 If you're in game, the overlay restarts within a few seconds. Every start also checks that all
 dependencies are installed and repairs any that are missing. Updates only ever come from that
