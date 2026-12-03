@@ -304,6 +304,9 @@ class SettingsTab(QWidget):
         f.addRow("", self.untagged)
 
         section("What to show")
+        self.hide_gear = QCheckBox("Never show my own gear (helmet, armor, rig, backpack, dogtag, weapons, secure container)")
+        self.hide_gear.setChecked(s.hide_my_gear)
+        f.addRow("", self.hide_gear)
         self.new_only = QCheckBox("My inventory: only show NEW items (picked up since the baseline)")
         self.new_only.setChecked(s.new_items_only)
         f.addRow("", self.new_only)
@@ -315,9 +318,10 @@ class SettingsTab(QWidget):
         f.addRow("", self.tips)
         area_row = QHBoxLayout()
         pick_b = QPushButton("Set loot area..."); pick_b.clicked.connect(self.pick_area)
+        gear_b = QPushButton("Set gear-slot area..."); gear_b.clicked.connect(lambda: self.pick_area("gear_area"))
         base_b = QPushButton("Reset baseline now (F7)"); base_b.clicked.connect(self.reset_baseline.emit)
         self.area_lbl = QLabel(self._area_text())
-        area_row.addWidget(pick_b); area_row.addWidget(base_b); area_row.addWidget(self.area_lbl); area_row.addStretch()
+        area_row.addWidget(pick_b); area_row.addWidget(gear_b); area_row.addWidget(base_b); area_row.addWidget(self.area_lbl); area_row.addStretch()
         f.addRow("Loot area", area_row)
 
         section("Scanning")
@@ -359,12 +363,14 @@ class SettingsTab(QWidget):
         x0, y0, x1, y1 = self.store.settings.loot_area
         return f"x {x0:.0%}-{x1:.0%}, y {y0:.0%}-{y1:.0%} of screen"
 
-    def pick_area(self):
+    def pick_area(self, which="loot_area"):
         from .areapicker import AreaPicker
-        self._picker = AreaPicker(self.store.settings.loot_area)
+        what = ("the CONTAINER / BODY you're looting" if which == "loot_area"
+                else "YOUR equipment slots on the left (earpiece ... sheath)")
+        self._picker = AreaPicker(getattr(self.store.settings, which), what)
 
         def done(area):
-            self.store.settings.loot_area = area
+            setattr(self.store.settings, which, area)
             self.store.save()
             self.area_lbl.setText(self._area_text())
         self._picker.picked.connect(done)
@@ -378,6 +384,7 @@ class SettingsTab(QWidget):
         s.market = self.market.currentData()
         s.no_flea = self.no_flea.isChecked()
         s.new_items_only = self.new_only.isChecked()
+        s.hide_my_gear = self.hide_gear.isChecked()
         s.show_loot_area = self.show_loot.isChecked()
         s.show_tooltips = self.tips.isChecked()
         s.flea_price_source = self.flea_src.currentText()

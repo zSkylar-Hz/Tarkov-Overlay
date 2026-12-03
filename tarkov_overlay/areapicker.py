@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QWidget
 class AreaPicker(QWidget):
     picked = pyqtSignal(list)   # [x0, y0, x1, y1] as fractions of the screen
 
-    def __init__(self, current, screen=None):
+    def __init__(self, current, what="the CONTAINER / BODY you're looting", screen=None):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
                          | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -18,6 +18,7 @@ class AreaPicker(QWidget):
         x0, y0, x1, y1 = current
         self.rect_ = QRectF(x0 * g.width(), y0 * g.height(), (x1 - x0) * g.width(), (y1 - y0) * g.height())
         self.start = None
+        self.what = what
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -29,8 +30,7 @@ class AreaPicker(QWidget):
         f = QFont("Segoe UI"); f.setPixelSize(20); f.setBold(True)
         p.setFont(f); p.setPen(QColor("white"))
         p.drawText(self.rect().adjusted(0, 40, 0, 0), Qt.AlignmentFlag.AlignHCenter,
-                   "Drag a box over the area where Tarkov shows the CONTAINER / BODY you're looting.\n"
-                   "Enter = save    Esc = cancel")
+                   f"Drag a box over {self.what}.\nEnter = save    Esc = cancel")
         p.end()
 
     def mousePressEvent(self, e):

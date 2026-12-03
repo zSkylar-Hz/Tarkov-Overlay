@@ -2,7 +2,10 @@
 
 * Anything inside the LOOT AREA (the container / body panel Tarkov opens on the
   right side of the screen) is always shown.
-* Items in YOUR inventory (everything outside the loot area) are shown only if
+* YOUR GEAR is never shown: anything in the equipment slots on the left (helmet,
+  armor, dogtag, weapons, ...) and any worn-gear item (helmets, armor, rigs,
+  backpacks, headsets, secure container) in your inventory.
+* Other items in YOUR inventory (everything outside the loot area) are shown only if
   they are NEW, meaning they weren't there when the baseline was taken. The
   baseline is taken automatically on the first scan that sees your inventory,
   and again whenever you press the reset hotkey (F7), e.g. at the start of a raid.
@@ -10,6 +13,19 @@
   more of that item than at the baseline, it counts as one you already had.
 """
 from collections import Counter
+
+# Things you wear / carry as equipment. In YOUR inventory these never get a price;
+# in the container or body you're looting they still do (that's when you decide).
+WORN_TYPES = {"armor", "helmet", "rig", "backpack", "headphones", "glasses", "armorPlate"}
+
+
+def is_my_gear_type(item) -> bool:
+    t = set(item.types or ())
+    if t & WORN_TYPES:
+        return True
+    if "wearable" in t and "gun" not in t:   # face covers, armbands, melee...
+        return True
+    return item.name.lower().startswith("secure container")
 
 
 class Tracker:
@@ -34,6 +50,9 @@ class Tracker:
                 tips.append(m)
             elif self.in_area(m.tile_rect, mon_w, mon_h, settings.loot_area):
                 loot.append(m)
+            elif settings.hide_my_gear and (self.in_area(m.text_rect, mon_w, mon_h, settings.gear_area)
+                                            or is_my_gear_type(m.item)):
+                continue   # your equipped gear: never priced
             else:
                 inv.append(m)
 

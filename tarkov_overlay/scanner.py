@@ -7,6 +7,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from .matcher import Matcher
 from .ocr import make_backend
+from .tiles import EdgeMap, refine
 from .tracker import Tracker
 from .winutil import tarkov_focused
 
@@ -73,6 +74,7 @@ class Scanner(QThread):
                     top = mon["height"] * s.ignore_top_frac
                     lines = [[w for w in ln if w.y > top] for ln in lines]
                     all_matches = self.matcher.match([ln for ln in lines if ln], slot_px, fuzzy=s.fuzzy_match)
+                    refine(all_matches, EdgeMap(img), slot_px)   # measure each item's real squares
                     matches = self.tracker.filter(all_matches, mon["width"], mon["height"], s, slot_px)
                     if self.debug_next:
                         self.debug_next = False
