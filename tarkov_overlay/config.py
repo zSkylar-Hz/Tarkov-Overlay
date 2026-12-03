@@ -17,7 +17,8 @@ TAG_COLORS = {
 @dataclass
 class Settings:
     # data
-    market: str = "regular"             # "regular" (PvP) or "pvp-season" (Seasonal). No PvE.
+    market: str = "pvp-season"          # "pvp-season" (Seasonal) or "regular" (PvP). No PvE.
+    settings_version: int = 0           # bumped by one-time migrations in ConfigStore._load
     no_flea: bool = False               # seasonal "No Flea Market" modifier -> trader prices only
     flea_price_source: str = "lastLow"  # "lastLow" or "avg24h"
     flea_fee_pct: float = 0.0           # rough % to subtract from flea price
@@ -75,6 +76,11 @@ class ConfigStore:
                         setattr(s, k, v)
             except Exception as e:  # corrupt file -> keep defaults
                 print(f"[config] could not read settings: {e}")
+        if s.settings_version < 4:
+            # One-time switch: you asked for the Seasonal market. After this, whatever
+            # you pick in Settings -> Market is kept.
+            s.market = "pvp-season"
+            s.settings_version = 4
         return s
 
     def save(self):

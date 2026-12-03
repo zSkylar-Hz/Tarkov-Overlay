@@ -16,7 +16,7 @@ instead (`P44 D49`, and `D39x8` for buckshot).
 
 Prices, hideout requirements and ammo stats come from the free [tarkov.dev](https://tarkov.dev)
 JSON data service (`json.tarkov.dev`), cached and refreshed every 15 minutes. The market is
-**Regular PvP** by default. *Settings → Market* can switch it to **Seasonal**. PvE is never used.
+**Seasonal** by default. *Settings → Market* can switch it to **Regular PvP**. PvE is never used.
 If prices can't be loaded, the bottom-left of the panel says so, and the last prices that did
 load are kept. Tick *No Flea Market* if your character can't use the flea, to use trader prices only.
 
@@ -50,6 +50,9 @@ After that you never have to run anything: **just open Tarkov.** A small backgro
 starts when you log into Windows. When `EscapeFromTarkov.exe` starts, the overlay opens straight
 away, and it closes when Tarkov does. The control panel starts minimized: press **F10** to open
 it. Log: `%APPDATA%\TarkovOverlay\launcher.log`.
+
+**Update right now:** double-click **Update Tarkov Overlay** on your desktop while Tarkov is
+closed. It installs the latest version and anything it needs, then tells you it's done.
 
 **Auto-update:** updates are only checked and installed while you are **not** playing: when
 you log into Windows, right after Tarkov closes, and once an hour while the game isn't running.

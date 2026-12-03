@@ -104,6 +104,13 @@ $lnk.WorkingDirectory = $App
 $lnk.Description = 'Open the Tarkov overlay + control panel now'
 $lnk.Save()
 
+$lnk = $sh.CreateShortcut((Join-Path $desktop 'Update Tarkov Overlay.lnk'))
+$lnk.TargetPath = $pyw
+$lnk.Arguments = "`"$(Join-Path $App 'update_now.py')`""
+$lnk.WorkingDirectory = $App
+$lnk.Description = 'Install the latest Tarkov overlay now (only while Tarkov is closed)'
+$lnk.Save()
+
 # ---------------------------------------------------------------- start
 Start-Process $pyw -ArgumentList "`"$(Join-Path $App 'launcher.py')`"" -WorkingDirectory $App
 Say 'Done! The overlay will now open by itself every time you start Escape from Tarkov.'

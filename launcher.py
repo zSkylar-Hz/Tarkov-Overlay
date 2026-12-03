@@ -73,11 +73,29 @@ def restart_self(overlay=None):
     sys.exit(0)
 
 
+def ensure_update_shortcut():
+    """Desktop button that installs the latest version on demand (only while Tarkov is closed)."""
+    try:
+        desktop = subprocess.run(["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+                                 capture_output=True, text=True, creationflags=CREATE_NO_WINDOW).stdout.strip()
+        lnk = Path(desktop) / "Update Tarkov Overlay.lnk"
+        if not desktop or lnk.exists():
+            return
+        ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
+              f"$s.TargetPath='{pythonw()}';$s.Arguments='update_now.py';"
+              f"$s.WorkingDirectory='{APP_DIR}';$s.Description='Install the latest Tarkov overlay now';$s.Save()")
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=CREATE_NO_WINDOW)
+        log("launcher: created 'Update Tarkov Overlay' desktop shortcut")
+    except Exception as e:
+        log(f"launcher: could not create update shortcut: {e}")
+
+
 def main():
     if not single_instance():
         return
     log("launcher: started")
     updater.ensure_deps(sys.executable, log)
+    ensure_update_shortcut()
 
     overlay = None
     was_running = False
