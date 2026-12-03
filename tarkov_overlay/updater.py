@@ -1,0 +1,99 @@
+"""Self-updater: pulls the latest version from a public GitHub repo.
+
+Standard library only, so it still works if a dependency is broken.
+Configured by update_source.json in the app folder: {"repo": "owner/name", "branch": "main"}
+"""
+import hashlib
+import io
+import json
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+APP_DIR = Path(__file__).resolve().parent.parent
+STATE_FILE = APP_DIR / "installed_version.json"
+SOURCE_FILE = APP_DIR / "update_source.json"
+KEEP = {".venv", "installed_version.json", "update_source.json"}
+UA = {"User-Agent": "TarkovOverlay-updater"}
+
+
+def _get(url, timeout=20):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _sha(path: Path):
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+
+
+def source():
+    try:
+        src = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
+        return (src.get("repo") or "").strip(), (src.get("branch") or "main").strip()
+    except Exception:
+        return "", "main"
+
+
+def installed_sha():
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8")).get("sha", "")
+    except Exception:
+        return ""
+
+
+def check_and_update(python_exe=None, log=print) -> bool:
+    """Returns True if new code was installed (caller should restart)."""
+    repo, branch = source()
+    if not repo:
+        log("updater: no repo configured, skipping")
+        return False
+    try:
+        info = json.loads(_get(f"https://api.github.com/repos/{repo}/commits/{branch}"))
+        latest = info["sha"]
+    except Exception as e:
+        log(f"updater: could not check GitHub ({e})")
+        return False
+    if latest == installed_sha():
+        log(f"updater: up to date ({latest[:7]})")
+        return False
+
+    log(f"updater: downloading {repo}@{latest[:7]}")
+    try:
+        blob = _get(f"https://codeload.github.com/{repo}/zip/{latest}", timeout=120)
+    except Exception as e:
+        log(f"updater: download failed ({e})")
+        return False
+
+    old_req = _sha(APP_DIR / "requirements.txt")
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        root = z.namelist()[0].split("/")[0]
+        pkg = APP_DIR / "tarkov_overlay"
+        if pkg.exists():
+            shutil.rmtree(pkg, ignore_errors=True)  # drop modules that were deleted upstream
+        for name in z.namelist():
+            rel = name[len(root) + 1:]
+            if not rel or rel.split("/")[0] in KEEP:
+                continue
+            dest = APP_DIR / rel
+            if name.endswith("/"):
+                dest.mkdir(parents=True, exist_ok=True)
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(z.read(name))
+
+    if _sha(APP_DIR / "requirements.txt") != old_req:
+        log("updater: requirements changed, installing")
+        py = python_exe or sys.executable
+        if py.lower().endswith("pythonw.exe"):
+            py = py[:-5] + ".exe"  # pip needs the console interpreter
+        flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+        subprocess.run([py, "-m", "pip", "install", "-q", "-r", str(APP_DIR / "requirements.txt")],
+                       creationflags=flags, check=False)
+
+    STATE_FILE.write_text(json.dumps({"sha": latest}), encoding="utf-8")
+    log(f"updater: installed {latest[:7]}")
+    return True

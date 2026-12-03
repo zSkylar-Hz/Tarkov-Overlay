@@ -1,0 +1,94 @@
+"""User settings + item tags, persisted as JSON in %APPDATA%/TarkovOverlay."""
+import json
+import threading
+from dataclasses import dataclass, field, asdict
+
+from .paths import app_dir
+
+TAGS = ("green", "purple", "red", "plain")  # plain = force no color, overrides auto rules
+TAG_COLORS = {
+    "green": "#3ddc54",
+    "purple": "#b45cff",
+    "red": "#ff3b3b",
+    None: "#9aa0a6",
+}
+
+
+@dataclass
+class Settings:
+    # data
+    # Market is always the SEASONAL one (no PvP / PvE).
+    no_flea: bool = False               # seasonal "No Flea Market" modifier -> trader prices only
+    flea_price_source: str = "lastLow"  # "lastLow" or "avg24h"
+    flea_fee_pct: float = 0.0           # rough % to subtract from flea price
+    data_max_age_min: int = 15
+
+    # rules
+    green_threshold: int = 25000
+    threshold_per_slot: bool = True
+    auto_purple_hideout: bool = True
+    show_untagged: bool = True
+
+    # scanning
+    scan_enabled: bool = True
+    scan_interval_ms: int = 1200
+    only_when_tarkov_focused: bool = True
+    monitor: int = 1                    # mss monitor index (1 = primary)
+    ocr_backend: str = "auto"           # auto / windows / tesseract
+    ocr_upscale: float = 2.0
+    slot_px_at_1080: float = 63.0       # inventory slot size at 1080p, scaled by screen height
+    fuzzy_match: bool = True
+
+    # what to show
+    new_items_only: bool = True         # your inventory: only items that weren't there at the baseline
+    show_loot_area: bool = True         # always show everything in the container / body you're looting
+    show_tooltips: bool = True          # price next to hover tooltips / inspect windows
+    # Loot (container) panel as fractions of the screen: x0, y0, x1, y1. Tarkov puts it on the right.
+    loot_area: list = field(default_factory=lambda: [0.655, 0.07, 1.0, 0.97])
+
+    # overlay
+    overlay_visible: bool = True
+    label_font_px: int = 11
+    outline_px: int = 2
+    hotkey_toggle_overlay: str = "<f8>"
+    hotkey_toggle_scan: str = "<f9>"
+    hotkey_show_panel: str = "<f10>"
+    hotkey_reset_baseline: str = "<f7>"
+
+    # tags: item id -> "green" | "purple" | "red"
+    tags: dict = field(default_factory=dict)
+
+
+class ConfigStore:
+    def __init__(self):
+        self.path = app_dir() / "settings.json"
+        self._lock = threading.Lock()
+        self.settings = self._load()
+
+    def _load(self) -> Settings:
+        s = Settings()
+        if self.path.exists():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                for k, v in raw.items():
+                    if hasattr(s, k):
+                        setattr(s, k, v)
+            except Exception as e:  # corrupt file -> keep defaults
+                print(f"[config] could not read settings: {e}")
+        return s
+
+    def save(self):
+        with self._lock:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(asdict(self.settings), indent=2), encoding="utf-8")
+            tmp.replace(self.path)
+
+    # tag helpers
+    def get_tag(self, item_id):
+        return self.settings.tags.get(item_id)
+
+    def set_tag(self, item_id, tag):
+        if tag in TAGS:
+            self.settings.tags[item_id] = tag
+        else:
+            self.settings.tags.pop(item_id, None)

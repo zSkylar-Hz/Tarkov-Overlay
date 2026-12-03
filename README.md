@@ -1,0 +1,129 @@
+# Tarkov Loot Overlay
+
+A transparent, click-through overlay for Escape from Tarkov. It reads item names off
+your screen and outlines each item by **your** rules. Only the item's border is colored:
+
+| Color | Meaning |
+|---|---|
+| **Green** | Worth looting: value ≥ your threshold (per slot by default), or tagged green by you |
+| **Purple** | Needed for a hideout upgrade (automatic), or tagged purple by you |
+| **Red** | Don't pick up: tagged red by you |
+| Gray dotted | Recognized but no rule applies (can be turned off) |
+
+Each item gets a label with its **best sell price** and where to get it (Flea, or the best
+trader). Multi-slot items also show per-slot value. Ammo labels show **Pen / Damage**
+instead (`P44 D49`, and `D39x8` for buckshot).
+
+Prices, hideout requirements and ammo stats come from the free [tarkov.dev](https://tarkov.dev) API.
+They're cached and refreshed every 15 minutes. **Only the Seasonal market is used.** Regular PvP
+and PvE prices are never shown. If the seasonal prices can't be loaded, the panel shows an error
+instead of falling back to other prices. If your seasonal character has the *No Flea Market*
+modifier, tick that box in Settings to use trader prices only.
+
+## What gets highlighted
+
+- **The container or body you're looting**: everything in it. Tarkov shows it on the right side
+  of the screen. If your layout differs, use *Settings → Set loot area...* and drag a box over it.
+- **Your own inventory**: only **new** items, meaning ones you've picked up since the
+  *baseline*. The baseline (a snapshot of your inventory) is taken automatically the first time
+  the overlay sees your inventory. Press **F7** to take it again, e.g. at the start of each raid.
+  Items you just moved around don't count as new.
+- **Hover tooltips / inspect window**: the price appears next to the full item name.
+
+All of these can be switched on/off under *Settings → What to show*.
+
+## Install (one time)
+
+1. Unzip anywhere and double-click **`install.bat`**.
+   It installs Python 3.12 if you don't have it, installs every dependency, and sets the overlay
+   to start automatically. It also adds a "Tarkov Overlay" shortcut to your desktop.
+2. In Tarkov, set **Settings → Graphics → Screen mode = Borderless**. Windows can't draw overlays
+   on top of exclusive fullscreen games.
+
+After that there's nothing to run. A small background launcher starts when you log into
+Windows. When `EscapeFromTarkov.exe` starts, it checks for updates and installs them, then
+opens the overlay. When Tarkov closes, the overlay closes too. The control panel starts
+minimized: press **F10** to open it. Log: `%APPDATA%\TarkovOverlay\launcher.log`.
+
+**Auto-update:** `update_source.json` names the GitHub repo the launcher checks. Each time
+Tarkov starts, any new version pushed there is downloaded and installed, including new
+dependencies.
+
+To remove everything: `uninstall.bat` (your settings and tags in `%APPDATA%\TarkovOverlay` are kept).
+
+OCR uses the engine built into Windows (`winocr`), so there's nothing else to install. It needs
+the English language pack, which English Windows already has.
+
+## Hotkeys
+
+| Key | Action |
+|---|---|
+| F7 | Reset baseline (your current inventory = "already had") |
+| F8 | Overlay on/off |
+| F9 | Scanning on/off |
+| F10 | Show/hide the control panel |
+
+You can change these in `%APPDATA%\TarkovOverlay\settings.json`, using pynput format
+such as `"<ctrl>+<f8>"`.
+
+## Control panel
+
+- **Items tab**: search every item, sort by flea / trader / per-slot value, select rows
+  and tag them Green / Purple / Red. "No color" un-purples hideout items you've already
+  built. "Clear" goes back to the automatic rules. Hover a row to see which hideout
+  upgrades use it.
+- **Ammo tab**: filter by caliber and sort by pen, damage or armor damage. Tag rounds green
+  (pick up) or red (drop). There are also quick rules: *Green if pen ≥ N* / *Red if pen < N*
+  apply to the rows currently shown, so you can filter one caliber and tag it in two clicks.
+- **Settings tab**: green threshold, per-slot vs total value, flea price source (last low or
+  24h average), an optional % to subtract for flea fees, the No Flea Market option, what to
+  show, loot area, scan rate, monitor, OCR options.
+
+Settings and tags are saved in `%APPDATA%\TarkovOverlay\`.
+
+## How recognition works
+
+Every scan (default 1.2 s, only while Tarkov is the focused window) the app:
+
+1. Screenshots the monitor (`mss`).
+2. Runs OCR on it, upscaled 2× because Tarkov's item text is tiny.
+3. Matches the words against every item's **short name**, the text in the top-right corner of
+   each tile. It handles common OCR slips (l/I/1, O/0) and does fuzzy matching on longer
+   names. Full names in hover tooltips and inspect windows are matched too.
+4. Uses the item's size from tarkov.dev and the slot size (63 px at 1080p, scaled to your
+   resolution) to draw the outline over the full tile.
+
+The overlay window is excluded from screen capture, so the app never reads its own labels
+(Windows 10 2004 or newer).
+
+## Tuning / troubleshooting
+
+- **Outlines are offset or the wrong size**: adjust *Inventory slot size at 1080p*.
+  Rotated items get a wrong-shaped box (we can't tell they're rotated from the text alone).
+- **Items not detected**: raise *OCR upscale* to 2.5–3. Then click **Save OCR debug
+  snapshot** and look at `%APPDATA%\TarkovOverlay\debug\ocr.txt` to see exactly what OCR read.
+- **Scans are slow**: lower the upscale or raise the scan interval. The status bar shows the
+  time per scan.
+- **Short names shared by several items** show a `?` with the highest-value match.
+- **Overlay not visible**: make sure the game is in Borderless mode and press F8.
+
+## Project layout
+
+```
+install.bat / .ps1       one-time installer (Python, deps, auto-start)
+launcher.py              background: opens overlay with Tarkov, runs updates
+main.py                  entry point, hotkeys, wiring
+tarkov_overlay/
+  data.py                tarkov.dev query, caching, best-price logic
+  rules.py               green / purple / red decision + label text
+  matcher.py             OCR words -> items -> tile rectangles
+  tracker.py             loot area + "new since baseline" filtering
+  areapicker.py          drag-a-box loot area picker
+  updater.py             GitHub self-update
+  ocr.py                 Windows OCR + Tesseract backends
+  scanner.py             background capture/OCR loop
+  overlay.py             transparent click-through drawing window
+  panel.py               Items / Ammo / Settings UI
+  config.py              settings + tags persistence
+  winutil.py             focus check, capture exclusion, click-through
+```

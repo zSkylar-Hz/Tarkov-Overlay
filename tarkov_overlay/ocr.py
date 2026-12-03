@@ -1,0 +1,112 @@
+"""OCR backends. All return lines of Words in *capture* pixel coordinates."""
+import sys
+from dataclasses import dataclass
+
+from PIL import Image, ImageOps
+
+
+@dataclass
+class Word:
+    text: str
+    x: float
+    y: float
+    w: float
+    h: float
+
+    @property
+    def right(self):
+        return self.x + self.w
+
+    @property
+    def bottom(self):
+        return self.y + self.h
+
+
+def _prep(img: Image.Image, scale: float, invert=False) -> Image.Image:
+    g = ImageOps.grayscale(img)
+    if scale and abs(scale - 1.0) > 0.01:
+        g = g.resize((int(g.width * scale), int(g.height * scale)), Image.Resampling.BICUBIC)
+    g = ImageOps.autocontrast(g, cutoff=1)
+    if invert:
+        g = ImageOps.invert(g)
+    return g
+
+
+class OcrBackend:
+    name = "base"
+
+    def recognize(self, img: Image.Image, scale: float) -> list[list[Word]]:
+        raise NotImplementedError
+
+
+class WindowsOcr(OcrBackend):
+    """Uses the OCR engine built into Windows 10/11 (fast, no install). Needs `pip install winocr`."""
+    name = "windows"
+
+    def __init__(self):
+        import winocr  # noqa: F401
+        self._winocr = winocr
+
+    def recognize(self, img, scale):
+        g = _prep(img, scale).convert("RGBA")
+        # Windows OCR refuses images larger than 10000px on a side.
+        res = self._winocr.recognize_pil_sync(g, "en")
+        lines = []
+        for ln in _get(res, "lines") or []:
+            words = []
+            for w in _get(ln, "words") or []:
+                r = _get(w, "bounding_rect") or {}
+                words.append(Word(
+                    text=_get(w, "text") or "",
+                    x=_get(r, "x") / scale, y=_get(r, "y") / scale,
+                    w=_get(r, "width") / scale, h=_get(r, "height") / scale,
+                ))
+            if words:
+                lines.append(words)
+        return lines
+
+
+class TesseractOcr(OcrBackend):
+    """Needs Tesseract installed (https://github.com/UB-Mannheim/tesseract/wiki)."""
+    name = "tesseract"
+
+    def __init__(self):
+        import pytesseract
+        if sys.platform == "win32":
+            import os
+            default = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+            if os.path.exists(default):
+                pytesseract.pytesseract.tesseract_cmd = default
+        pytesseract.get_tesseract_version()  # raises if not installed
+        self._pt = pytesseract
+
+    def recognize(self, img, scale):
+        g = _prep(img, scale, invert=True)
+        d = self._pt.image_to_data(g, config="--psm 11", output_type=self._pt.Output.DICT)
+        groups: dict[tuple, list[Word]] = {}
+        for i, txt in enumerate(d["text"]):
+            txt = (txt or "").strip()
+            if not txt or float(d["conf"][i]) < 40:
+                continue
+            key = (d["block_num"][i], d["par_num"][i], d["line_num"][i])
+            groups.setdefault(key, []).append(Word(
+                txt, d["left"][i] / scale, d["top"][i] / scale,
+                d["width"][i] / scale, d["height"][i] / scale))
+        return [sorted(ws, key=lambda w: w.x) for ws in groups.values()]
+
+
+def _get(obj, key):
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
+
+
+def make_backend(pref: str) -> OcrBackend:
+    order = {"windows": [WindowsOcr], "tesseract": [TesseractOcr]}.get(pref, [WindowsOcr, TesseractOcr])
+    errors = []
+    for cls in order:
+        try:
+            return cls()
+        except Exception as e:
+            errors.append(f"{cls.name}: {e}")
+    raise RuntimeError("No OCR backend available -> " + " | ".join(errors))
