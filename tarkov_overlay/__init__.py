@@ -1,1 +1,1 @@
-__version__ = "0.1.0"
+"""Tarkov flea price website: self-updater and web page (the overlay was retired)."""

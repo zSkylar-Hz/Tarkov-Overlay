@@ -1,4 +1,4 @@
-"""'Update Tarkov Overlay' desktop shortcut: install the latest version right now.
+"""'Update Tarkov Prices' desktop shortcut: install the latest version right now.
 
 Only runs while Tarkov is closed. Stops the background launcher, installs the latest
 version from GitHub plus any dependencies, starts the launcher again, and shows the result.
@@ -14,7 +14,7 @@ sys.path.insert(0, str(APP_DIR))
 from tarkov_overlay import updater  # noqa: E402
 
 CREATE_NO_WINDOW = 0x08000000
-TITLE = "Tarkov Overlay"
+TITLE = "Tarkov Flea Prices"
 
 
 def msg(text, error=False):
@@ -29,7 +29,7 @@ def tarkov_running():
 
 def stop_launcher():
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' OR Name='python.exe'\" | "
-          "Where-Object { $_.CommandLine -like '*launcher.py*' -or $_.CommandLine -like '*main.py*' -or $_.CommandLine -like '*website.py*' } | "
+          "Where-Object { $_.CommandLine -like '*launcher.py*' -or $_.CommandLine -like '*website.py*' } | "
           "Where-Object { $_.CommandLine -like '*TarkovOverlay*' } | "
           "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=CREATE_NO_WINDOW)
@@ -52,9 +52,9 @@ def main():
     if failed:
         msg("Update problem:\n\n" + "\n".join(failed), error=True)
     elif changed:
-        msg(f"Updated to the latest version ({updater.installed_sha()[:7]}).\n\nJust open Tarkov.")
+        msg(f"Updated to the latest version ({updater.installed_sha()[:7]}).\n\nOpen 'Tarkov Flea Prices' on your desktop.")
     else:
-        msg(f"Already up to date ({updater.installed_sha()[:7]}).\n\nJust open Tarkov.")
+        msg(f"Already up to date ({updater.installed_sha()[:7]}).\n\nOpen 'Tarkov Flea Prices' on your desktop.")
 
 
 if __name__ == "__main__":

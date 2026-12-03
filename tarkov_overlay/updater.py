@@ -55,8 +55,7 @@ def installed_sha():
 
 
 _FLAGS = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
-REQUIRED_IMPORTS = "import PyQt6.QtWidgets, mss, rapidfuzz, requests, PIL, pynput, rapidocr_onnxruntime" + (
-    ", winocr" if sys.platform == "win32" else "")
+REQUIRED_IMPORTS = "import requests"
 
 
 def _console_python(python_exe=None):
@@ -75,7 +74,7 @@ def pip_install(python_exe=None, log=print):
 
 
 def ensure_deps(python_exe=None, log=print):
-    """Make sure everything the overlay needs is installed; repair it if not."""
+    """Make sure everything the website needs is installed; repair it if not."""
     r = subprocess.run([_console_python(python_exe), "-c", REQUIRED_IMPORTS],
                        capture_output=True, text=True, creationflags=_FLAGS, check=False)
     if r.returncode != 0:
@@ -122,6 +121,12 @@ def check_and_update(python_exe=None, log=print) -> bool:
             else:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(z.read(name))
+        # drop top-level files that were deleted upstream
+        shipped = {n[len(root) + 1:] for n in z.namelist()}
+        for f in APP_DIR.iterdir():
+            if f.is_file() and f.name not in KEEP and f.name not in shipped and \
+                    f.suffix in (".py", ".png", ".bat", ".ps1", ".txt", ".md"):
+                f.unlink(missing_ok=True)
 
     if _sha(APP_DIR / "requirements.txt") != old_req:
         log("updater: requirements changed, installing")

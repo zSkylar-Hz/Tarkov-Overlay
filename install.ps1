@@ -1,6 +1,6 @@
-# Tarkov Loot Overlay - one-time installer.
-# Installs Python (if needed) + all dependencies, sets the overlay to open
-# automatically whenever Escape from Tarkov starts, and keeps it auto-updated.
+# Tarkov Flea Prices - one-time installer.
+# Installs Python (if needed) + dependencies, runs the flea price website
+# (http://localhost:8787) in the background from Windows login, and keeps it auto-updated.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -58,12 +58,12 @@ Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" 
 # ---------------------------------------------------------------- app files
 Say "Installing to $App"
 New-Item -ItemType Directory -Force -Path $App | Out-Null
-if ($Here -and (Test-Path (Join-Path $Here 'main.py'))) {
+if ($Here -and (Test-Path (Join-Path $Here 'website.py'))) {
     # installing from an unzipped copy
     robocopy $Here $App /E /XD .venv __pycache__ /XF installed_version.json *.zip *.png /NFL /NDL /NJH /NJS /NP | Out-Null
 } else {
     # one-line install: download the latest version straight from GitHub
-    $zip = Join-Path $env:TEMP 'tarkov-overlay.zip'
+    $zip = Join-Path $env:TEMP 'tarkov-prices.zip'
     $tmp = Join-Path $env:TEMP 'tarkov-overlay-src'
     Invoke-WebRequest "https://codeload.github.com/$Repo/zip/refs/heads/main" -OutFile $zip
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -87,34 +87,31 @@ if ($LASTEXITCODE -ne 0) { throw 'pip install failed - see the messages above.' 
 $pyw = Join-Path $App '.venv\Scripts\pythonw.exe'
 $sh = New-Object -ComObject WScript.Shell
 
-Say 'Setting it to open automatically with Escape from Tarkov...'
+Say 'Setting the price website to run in the background from Windows login...'
 $startup = [Environment]::GetFolderPath('Startup')
-$lnk = $sh.CreateShortcut((Join-Path $startup 'Tarkov Overlay (auto-start).lnk'))
+$desktop = [Environment]::GetFolderPath('Desktop')
+# old overlay shortcuts
+foreach ($old in @((Join-Path $startup 'Tarkov Overlay (auto-start).lnk'), (Join-Path $desktop 'Tarkov Overlay.lnk'),
+                   (Join-Path $desktop 'Update Tarkov Overlay.lnk'))) {
+    Remove-Item $old -ErrorAction SilentlyContinue
+}
+$lnk = $sh.CreateShortcut((Join-Path $startup 'Tarkov Flea Prices (background).lnk'))
 $lnk.TargetPath = $pyw
 $lnk.Arguments = "`"$(Join-Path $App 'launcher.py')`""
 $lnk.WorkingDirectory = $App
-$lnk.Description = 'Opens the Tarkov overlay whenever Escape from Tarkov starts'
-$lnk.Save()
-
-$desktop = [Environment]::GetFolderPath('Desktop')
-$lnk = $sh.CreateShortcut((Join-Path $desktop 'Tarkov Overlay.lnk'))
-$lnk.TargetPath = $pyw
-$lnk.Arguments = "`"$(Join-Path $App 'main.py')`""
-$lnk.WorkingDirectory = $App
-$lnk.Description = 'Open the Tarkov overlay + control panel now'
+$lnk.Description = 'Runs the flea price website in the background'
 $lnk.Save()
 
 Set-Content -Path (Join-Path $desktop 'Tarkov Flea Prices.url') -Value "[InternetShortcut]`r`nURL=http://localhost:8787/" -Encoding ASCII
 
-$lnk = $sh.CreateShortcut((Join-Path $desktop 'Update Tarkov Overlay.lnk'))
+$lnk = $sh.CreateShortcut((Join-Path $desktop 'Update Tarkov Prices.lnk'))
 $lnk.TargetPath = $pyw
 $lnk.Arguments = "`"$(Join-Path $App 'update_now.py')`""
 $lnk.WorkingDirectory = $App
-$lnk.Description = 'Install the latest Tarkov overlay now (only while Tarkov is closed)'
+$lnk.Description = 'Install the latest version of the flea price website now'
 $lnk.Save()
 
 # ---------------------------------------------------------------- start
 Start-Process $pyw -ArgumentList "`"$(Join-Path $App 'launcher.py')`"" -WorkingDirectory $App
-Say 'Done! The overlay will now open by itself every time you start Escape from Tarkov.'
-Say 'Updates you ask for install themselves in the background - nothing to do.'
-Say 'Remember: Tarkov must be in Borderless screen mode. F10 opens the control panel in game.'
+Say 'Done! Open "Tarkov Flea Prices" on your desktop (or http://localhost:8787).'
+Say 'It runs in the background from Windows login and updates itself while you are not playing.'

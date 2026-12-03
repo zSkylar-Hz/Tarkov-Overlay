@@ -1,8 +1,10 @@
 """Flea market price website, served on this PC at http://localhost:8787
 
 Started in the background by the launcher (at Windows login). Downloads the flea prices
-from tarkov.dev (your market: Seasonal by default) every 3 minutes and serves a search
-page. Item pictures are downloaded once and kept in %APPDATA%\\TarkovOverlay\\icons.
+from tarkov.dev (Seasonal market) every 3 minutes and serves the page:
+  * a price search, and
+  * "Items I need": your own list, saved in %APPDATA%\\TarkovOverlay\\needed.json.
+Item pictures are downloaded once and kept in %APPDATA%\\TarkovOverlay\\icons.
 
 Run by hand:  python website.py   (then open http://localhost:8787)
 """
@@ -27,14 +29,34 @@ JSON_URL = "https://json.tarkov.dev"
 MARKET_NAMES = {"regular": "Regular PvP", "pvp-season": "Seasonal"}
 HEADERS = {"User-Agent": "TarkovOverlay-web/1.0", "Accept-Encoding": "gzip"}
 ID_RE = re.compile(r"^[0-9a-f]{24}$")
+NEEDED_FILE = DATA_DIR / "needed.json"
+_needed_lock = threading.Lock()
+
+
+def read_needed():
+    try:
+        rows = json.loads(NEEDED_FILE.read_text(encoding="utf-8"))
+        return [{"id": r["id"], "count": max(1, int(r.get("count", 1)))} for r in rows if ID_RE.match(r.get("id", ""))]
+    except Exception:
+        return []
+
+
+def write_needed(rows):
+    clean, seen = [], set()
+    for r in rows:
+        iid = str(r.get("id", ""))
+        if ID_RE.match(iid) and iid not in seen:
+            seen.add(iid)
+            clean.append({"id": iid, "count": max(1, min(9999, int(r.get("count", 1))))})
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = NEEDED_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(clean), encoding="utf-8")
+    tmp.replace(NEEDED_FILE)
+    return clean
 
 
 def market():
-    try:
-        m = json.loads((DATA_DIR / "settings.json").read_text(encoding="utf-8")).get("market")
-        return m if m in MARKET_NAMES else "pvp-season"
-    except Exception:
-        return "pvp-season"
+    return "pvp-season"     # Seasonal (current season); "regular" = normal PvP
 
 
 class Prices:
@@ -101,7 +123,10 @@ def icon_bytes(item_id):
     url = PRICES.icons.get(item_id)
     if not url or not url.startswith("https://assets.tarkov.dev/"):
         return None
-    r = requests.get(url, headers=HEADERS, timeout=20)
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=20)
+    except requests.RequestException:
+        return None
     if r.status_code != 200:
         return None
     ICON_DIR.mkdir(parents=True, exist_ok=True)
@@ -127,6 +152,10 @@ class Handler(BaseHTTPRequestHandler):
                 with PRICES.lock:
                     body = PRICES.payload
                 self._send(200, body, "application/json")
+            elif path == "/api/needed":
+                with _needed_lock:
+                    body = json.dumps(read_needed()).encode()
+                self._send(200, body, "application/json")
             elif path.startswith("/icon/"):
                 iid = path[6:].removesuffix(".webp")
                 data = icon_bytes(iid) if ID_RE.match(iid) else None
@@ -143,6 +172,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(500, str(e).encode(), "text/plain")
             except Exception:
                 pass
+
+    def do_POST(self):
+        # Only the page itself can save: a JSON content type can't be sent by other
+        # websites without a CORS check, which this server never approves.
+        if self.path != "/api/needed" or not self.headers.get("Content-Type", "").startswith("application/json"):
+            self._send(403, b"", "text/plain")
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            rows = json.loads(self.rfile.read(min(n, 1_000_000)) or b"[]")
+            with _needed_lock:
+                body = json.dumps(write_needed(rows if isinstance(rows, list) else [])).encode()
+            self._send(200, body, "application/json")
+        except Exception as e:
+            self._send(400, str(e).encode(), "text/plain")
 
     def log_message(self, *args):
         pass   # quiet
