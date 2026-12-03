@@ -34,7 +34,7 @@ class Settings:
     scan_enabled: bool = True
     scan_interval_ms: int = 250
     only_when_tarkov_focused: bool = True
-    monitor: int = 1                    # mss monitor index (1 = primary)
+    monitor: int = 0                    # mss monitor index (0 = auto: the screen Tarkov is on, 1 = primary)
     ocr_backend: str = "auto"           # auto (= rapidocr, then windows, tesseract) / rapidocr / windows / tesseract
     ocr_upscale: float = 1.0
     slot_px_at_1080: float = 63.0       # inventory slot size at 1080p, scaled by screen height
@@ -80,6 +80,10 @@ class ConfigStore:
                         setattr(s, k, v)
             except Exception as e:  # corrupt file -> keep defaults
                 print(f"[config] could not read settings: {e}")
+        if s.settings_version < 7:
+            # v7: find Tarkov's screen automatically.
+            if s.monitor == 1:
+                s.monitor = 0
         if s.settings_version < 6:
             # v6: green/red for everything at 15k per slot; purple = your Needed list (no hideout).
             s.green_threshold, s.threshold_per_slot, s.scan_interval_ms = 15000, True, 250
@@ -95,7 +99,7 @@ class ConfigStore:
             # One-time switch: you asked for the Seasonal market. After this, whatever
             # you pick in Settings -> Market is kept.
             s.market = "pvp-season"
-        s.settings_version = 6
+        s.settings_version = 7
         return s
 
     def save(self):

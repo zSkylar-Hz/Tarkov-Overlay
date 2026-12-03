@@ -65,8 +65,7 @@ repo, which only its owner can push to.
 
 To remove everything: `uninstall.bat` (your settings and tags in `%APPDATA%\TarkovOverlay` are kept).
 
-OCR uses the engine built into Windows (`winocr`), so there's nothing else to install. It needs
-the English language pack, which English Windows already has.
+OCR uses RapidOCR, which the installer sets up (the Windows OCR engine is a fallback).
 
 ## Hotkeys
 
@@ -121,6 +120,11 @@ The overlay window is excluded from screen capture, so the app never reads its o
   time per scan.
 - **Short names shared by several items** show a `?` with the highest-value match.
 - **Overlay not visible**: make sure the game is in Borderless mode and press F8.
+- **Status says "Inventory closed - idle" while it's open**: the status line also shows the
+  screen size it captured and what it read at the top of the screen. If the size isn't your
+  game's resolution, set *Settings → Monitor* to the screen Tarkov is on (0 = automatic).
+  "Screen capture is black" means Tarkov is in Fullscreen: switch it to Borderless. *Save OCR
+  debug snapshot* works on this screen too (`debug/capture.png` shows what the app sees).
 
 ## Project layout
 

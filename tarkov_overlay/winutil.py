@@ -21,6 +21,21 @@ def tarkov_focused() -> bool:
     return buf.value.startswith("EscapeFromTarkov")
 
 
+def tarkov_window_rect():
+    """(left, top, right, bottom) of the Tarkov window if it is in front, else None."""
+    if not IS_WIN:
+        return None
+    hwnd = _user32.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(256)
+    _user32.GetWindowTextW(hwnd, buf, 256)
+    if not buf.value.startswith("EscapeFromTarkov"):
+        return None
+    r = wintypes.RECT()
+    if not _user32.GetWindowRect(hwnd, ctypes.byref(r)):
+        return None
+    return (r.left, r.top, r.right, r.bottom)
+
+
 def exclude_from_capture(hwnd: int) -> bool:
     """Hide our overlay from screen captures so we never OCR our own labels.
     WDA_EXCLUDEFROMCAPTURE needs Windows 10 2004+."""

@@ -19,7 +19,7 @@ from .matcher import Matcher
 from .ocr import make_backend
 from .tiles import EdgeMap, refine
 from .tracker import Tracker
-from .winutil import tarkov_focused
+from .winutil import tarkov_focused, tarkov_window_rect
 
 TAB_WORDS = ("overall", "gear", "health", "skil", "map", "tasks")
 DIFF_SCALE = 8        # change detection runs on a 1/8-size copy of the screen
@@ -40,12 +40,18 @@ class Scanner(QThread):
         self._backend_pref = None
         self.debug_next = False
         self.tracker = Tracker()
+        self._gate_prev = None
+        self._tab_box = None      # where the tab bar was last found (if not the usual spot)
         self._reset_cache()
 
     def _reset_cache(self):
         self._known = []          # every Match currently on screen (screen coords)
         self._prev_small = None
         self._last_lines = []
+        self._open_until = 0.0
+        self._next_deep = 0.0
+        self._next_items = 0.0
+        self.gate_text = ""
 
     def rebuild_matcher(self):
         self.matcher = Matcher(self.data.items)
@@ -56,13 +62,64 @@ class Scanner(QThread):
 
     # ------------------------------------------------------------------ helpers
     def _inventory_open(self, img):
-        """Read the tab bar (OVERALL GEAR HEALTH SKILLS ...). True if it's there."""
+        """Is Tarkov's inventory/loot screen up? Tries, cheapest first:
+          1. a quick read of the tab bar (OVERALL GEAR HEALTH SKILLS ...) at the usual spot,
+             or where it was last found;
+          2. now and then, a full text search of the top of the screen for the tab bar
+             (other resolutions / UI layouts);
+          3. now and then, a full read of the screen: 3+ known items = inventory.
+        Remembers a positive answer for a moment so one bad read doesn't blank the overlay."""
         W, H = img.size
-        txt = self._backend.read_line(img.crop((0, int(H * 0.008), int(W * 0.33), int(H * 0.042))))
-        if txt is None:
-            return True   # backend can't do quick reads: always scan
-        t = re.sub(r"[^a-z]", "", txt.lower())
-        return sum(w in t for w in TAB_WORDS) >= 2
+        now = time.monotonic()
+        self.gate_text = ""
+        crops = [self._tab_box] if self._tab_box else []
+        crops.append((0, int(H * 0.008), int(W * 0.33), int(H * 0.042)))
+        for box in crops:
+            txt = self._backend.read_line(img.crop(box))
+            if txt is None:
+                return True   # backend can't do quick reads: always scan
+            self.gate_text = txt.strip()
+            if _tab_hits(txt) >= 2:
+                self._open_until = now + 0.75
+                return True
+        if now < self._open_until:
+            return True
+        # The slower checks below only run while the picture is still: an open inventory
+        # doesn't move, the raid view usually does - so they cost nothing while you play.
+        small = np.asarray(img.convert("L").reduce(16), dtype=np.int16)
+        prev, self._gate_prev = self._gate_prev, small
+        if prev is None or prev.shape != small.shape or (np.abs(small - prev) > DIFF_LEVEL).mean() > 0.03:
+            return False
+        if now >= self._next_deep:
+            self._next_deep = now + 2.0
+            strip = img.crop((0, 0, W, int(H * 0.25)))   # very thin strips confuse text detection
+            lines = self._backend.recognize(strip, 1.0)
+            tab_words = [w for ln in lines for w in ln if _tab_hits(w.text) >= 1]
+            if sum(_tab_hits(w.text) for w in tab_words) >= 2:
+                x0 = min(w.x for w in tab_words); x1 = max(w.right for w in tab_words)
+                y0 = min(w.y for w in tab_words); y1 = max(w.bottom for w in tab_words)
+                pad = (y1 - y0) * 0.6
+                self._tab_box = (max(0, int(x0 - pad)), max(0, int(y0 - pad)),
+                                 min(W, int(x1 + pad)), min(H, int(y1 + pad)))
+                self._open_until = now + 0.75
+                return True
+            self.gate_text = " ".join(w.text for ln in lines for w in ln)[:60] or self.gate_text
+        if now >= self._next_items:
+            self._next_items = now + 4.0
+            # No tab bar found anywhere: is it an inventory anyway (items on screen)?
+            if self._items_visible(img):
+                self._open_until = now + 4.5   # re-checked every 4 s
+                return True
+        return False
+
+    def _items_visible(self, img):
+        W, H = img.size
+        s = self.store.settings
+        slot_px = s.slot_px_at_1080 * H / 1080.0
+        crop = img.crop((int(W * 0.33), int(H * 0.05), W, H))
+        lines = self._backend.recognize(crop, s.ocr_upscale)
+        found = [m for m in self.matcher.match(lines, slot_px, fuzzy=False) if not m.full_name]
+        return len({m.item.short for m in found}) >= 3
 
     def _changed_box(self, small, region, slot):
         """Screen box (x0, y0, x1, y1) that changed since the last scan, or None."""
@@ -104,9 +161,21 @@ class Scanner(QThread):
         inventory is closed (overlay should be empty)."""
         t0 = time.perf_counter()
         W, H = img.size
-        if not self._inventory_open(img):
+        if img.convert("L").reduce(16).getextrema()[1] < 8:
             self._reset_cache()
-            self.status.emit("Inventory closed - idle")
+            self.status.emit("Screen capture is black - set Tarkov to Borderless "
+                             "(Settings > Graphics > Screen mode)")
+            if self.debug_next:
+                self.debug_next = False
+                self._save_debug(img, [], [])
+            return None
+        if not self._inventory_open(img):
+            self._known, self._prev_small = [], None
+            seen = f" | top of screen reads: '{self.gate_text[:50]}'" if self.gate_text else ""
+            self.status.emit(f"Inventory closed - idle ({W}x{H}){seen}")
+            if self.debug_next:
+                self.debug_next = False
+                self._save_debug(img, [], [])
             return None
         slot_px = s.slot_px_at_1080 * H / 1080.0
         rx0 = int(W * s.gear_area[2]) if s.hide_my_gear else 0
@@ -161,8 +230,7 @@ class Scanner(QThread):
                         self.status.emit("Waiting for Tarkov window focus...")
                         self.msleep(500)
                         continue
-                    mon_idx = s.monitor if 0 < s.monitor < len(sct.monitors) else 1
-                    mon = sct.monitors[mon_idx]
+                    mon = sct.monitors[_pick_monitor(sct.monitors, s.monitor)]
                     shot = sct.grab(mon)
                     img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
                     W, H = img.size
@@ -187,3 +255,21 @@ def _inside(rect, box):
     x, y, w, h = rect
     cx, cy = x + w / 2, y + h / 2
     return box[0] <= cx <= box[2] and box[1] <= cy <= box[3]
+
+
+def _tab_hits(text):
+    t = re.sub(r"[^a-z]", "", (text or "").lower())
+    return sum(w in t for w in TAB_WORDS)
+
+
+def _pick_monitor(monitors, setting):
+    """Monitor index to capture: the setting, or (0 = auto) the screen Tarkov's window is on."""
+    if 0 < setting < len(monitors):
+        return setting
+    r = tarkov_window_rect()
+    if r:
+        cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        for i, m in enumerate(monitors[1:], start=1):
+            if m["left"] <= cx < m["left"] + m["width"] and m["top"] <= cy < m["top"] + m["height"]:
+                return i
+    return 1
