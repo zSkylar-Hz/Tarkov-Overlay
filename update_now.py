@@ -29,7 +29,7 @@ def tarkov_running():
 
 def stop_launcher():
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' OR Name='python.exe'\" | "
-          "Where-Object { $_.CommandLine -like '*launcher.py*' -or $_.CommandLine -like '*main.py*' } | "
+          "Where-Object { $_.CommandLine -like '*launcher.py*' -or $_.CommandLine -like '*main.py*' -or $_.CommandLine -like '*website.py*' } | "
           "Where-Object { $_.CommandLine -like '*TarkovOverlay*' } | "
           "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=CREATE_NO_WINDOW)

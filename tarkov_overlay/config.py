@@ -11,6 +11,7 @@ TAG_COLORS = {
     "purple": "#b45cff",
     "red": "#ff3b3b",
     None: "#9aa0a6",
+    "vendor": "#f2f2ee",   # vendor-price mode: one plain outline for every item
 }
 
 
@@ -47,6 +48,7 @@ class Settings:
     show_tooltips: bool = True          # price next to hover tooltips / inspect windows
     # Loot (container) panel as fractions of the screen: x0, y0, x1, y1. Tarkov puts it on the right.
     loot_area: list = field(default_factory=lambda: [0.655, 0.07, 1.0, 0.97])
+    vendor_only: bool = True             # label every item with its best VENDOR (trader) sell price
     show_in_stash: bool = False          # price everything in your stash (out of raid)
     hide_my_gear: bool = True           # never price the gear you brought in (helmet, armor, rig, backpack...)
     # Equipment-slot column on the left (earpiece ... sheath, dogtag, weapons): fractions x0, y0, x1, y1.
@@ -81,6 +83,9 @@ class ConfigStore:
                         setattr(s, k, v)
             except Exception as e:  # corrupt file -> keep defaults
                 print(f"[config] could not read settings: {e}")
+        if s.settings_version < 8:
+            # v8: simple mode - every item gets its vendor sell price.
+            s.vendor_only, s.new_items_only, s.show_in_stash = True, False, True
         if s.settings_version < 7:
             # v7: find Tarkov's screen automatically.
             if s.monitor == 1:
@@ -100,7 +105,7 @@ class ConfigStore:
             # One-time switch: you asked for the Seasonal market. After this, whatever
             # you pick in Settings -> Market is kept.
             s.market = "pvp-season"
-        s.settings_version = 7
+        s.settings_version = 8
         return s
 
     def save(self):

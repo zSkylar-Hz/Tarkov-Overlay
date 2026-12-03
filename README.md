@@ -22,6 +22,26 @@ JSON data service (`json.tarkov.dev`), cached and refreshed every 15 minutes. Th
 If prices can't be loaded, the bottom-left of the panel says so, and the last prices that did
 load are kept. Tick *No Flea Market* if your character can't use the flea, to use trader prices only.
 
+## Simple mode (default): vendor price on every item
+
+Every item the overlay recognizes gets a white outline and its best **vendor (trader) sell
+price** with the trader's name, e.g. `29k Therapist`. Ammo also shows pen / damage. Your
+equipped gear column is skipped. Untick *Settings → Simple mode* to go back to the
+green / red / purple rules below.
+
+## Flea market website
+
+A searchable flea market price list runs in the background on your own PC. Open
+**Tarkov Flea Prices** on your desktop, or go to **http://localhost:8787** in any browser.
+
+- Search any item by name or short name (`ledx`, `gpu`, `5.45 bs`...).
+- Each row shows the item name above its picture and the **current lowest flea price**,
+  with how long ago tarkov.dev last saw that price.
+- Prices are re-downloaded from tarkov.dev every **3 minutes**, and the page updates
+  itself (it shows a countdown). It uses the same market as the overlay (Seasonal).
+- The background launcher starts it at Windows login and keeps it running. It doesn't
+  depend on Tarkov being open. Item pictures are saved in `%APPDATA%\TarkovOverlay\icons`.
+
 ## What gets highlighted
 
 - **The container or body you're looting**: everything in it. Tarkov shows it on the right side
@@ -140,7 +160,8 @@ The overlay window is excluded from screen capture, so the app never reads its o
 
 ```
 install.bat / .ps1       one-time installer (Python, deps, auto-start)
-launcher.py              background: opens overlay with Tarkov, runs updates
+launcher.py              background: opens overlay with Tarkov, runs updates + website
+website.py               flea price website (http://localhost:8787), refreshes every 3 min
 main.py                  entry point, hotkeys, wiring
 tarkov_overlay/
   data.py                tarkov.dev query, caching, best-price logic

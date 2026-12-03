@@ -395,6 +395,9 @@ class SettingsTab(QWidget):
         f.addRow("", self.untagged)
 
         section("What to show")
+        self.vendor = QCheckBox("Simple mode: label EVERY item with its vendor (trader) sell price")
+        self.vendor.setChecked(s.vendor_only)
+        f.addRow("", self.vendor)
         self.hide_gear = QCheckBox("Never show my own gear (helmet, armor, rig, backpack, dogtag, weapons, secure container)")
         self.hide_gear.setChecked(s.hide_my_gear)
         f.addRow("", self.hide_gear)
@@ -479,6 +482,7 @@ class SettingsTab(QWidget):
         s.no_flea = self.no_flea.isChecked()
         s.new_items_only = self.new_only.isChecked()
         s.hide_my_gear = self.hide_gear.isChecked()
+        s.vendor_only = self.vendor.isChecked()
         s.show_in_stash = self.in_stash.isChecked()
         s.show_loot_area = self.show_loot.isChecked()
         s.show_tooltips = self.tips.isChecked()

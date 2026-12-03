@@ -1,5 +1,6 @@
 """Background launcher (started at Windows login, no console window).
 
+Keeps the flea price website (website.py, http://localhost:8787) running.
 Waits for EscapeFromTarkov.exe. When it starts: checks for updates, then opens
 the overlay. When Tarkov closes, the overlay is closed too.
 """
@@ -61,12 +62,27 @@ def open_overlay():
                             cwd=APP_DIR, creationflags=CREATE_NO_WINDOW)
 
 
+_web = None
+
+
+def ensure_website():
+    """Keep the flea price website running in the background (restart it if it died)."""
+    global _web
+    if _web is None or _web.poll() is not None:
+        log("launcher: starting price website at http://localhost:8787")
+        _web = subprocess.Popen([pythonw(), str(APP_DIR / "website.py")], cwd=APP_DIR,
+                                creationflags=CREATE_NO_WINDOW)
+
+
 def restart_self(overlay=None):
     """Load the new version: close the overlay, start a fresh launcher (which reopens it
     straight away if Tarkov is running), and exit this one."""
     log("launcher: restarting to load new version")
     if overlay is not None and overlay.poll() is None:
         overlay.terminate()
+    if _web is not None and _web.poll() is None:
+        _web.terminate()
+        _web.wait(5)        # free the port for the new version
     if _mutex:
         ctypes.windll.kernel32.CloseHandle(_mutex)  # let the new launcher take over
     subprocess.Popen([pythonw(), str(APP_DIR / "launcher.py")], cwd=APP_DIR, creationflags=CREATE_NO_WINDOW)
@@ -74,10 +90,15 @@ def restart_self(overlay=None):
 
 
 def ensure_update_shortcut():
-    """Desktop button that installs the latest version on demand (only while Tarkov is closed)."""
+    """Desktop buttons: install the latest version (only while Tarkov is closed), and
+    open the flea price website."""
     try:
         desktop = subprocess.run(["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
                                  capture_output=True, text=True, creationflags=CREATE_NO_WINDOW).stdout.strip()
+        url = Path(desktop) / "Tarkov Flea Prices.url"
+        if desktop and not url.exists():
+            url.write_text("[InternetShortcut]\nURL=http://localhost:8787/\n", encoding="utf-8")
+            log("launcher: created 'Tarkov Flea Prices' desktop shortcut")
         lnk = Path(desktop) / "Update Tarkov Overlay.lnk"
         if not desktop or lnk.exists():
             return
@@ -96,6 +117,7 @@ def main():
     log("launcher: started")
     updater.ensure_deps(sys.executable, log)
     ensure_update_shortcut()
+    ensure_website()
 
     overlay = None
     was_running = False
@@ -113,6 +135,7 @@ def main():
             overlay = None
             last_check = 0.0  # game closed: grab any update now, ready for next time
         was_running = running
+        ensure_website()
 
         if not running and time.time() - last_check > IDLE_CHECK_EVERY_SEC:
             last_check = time.time()

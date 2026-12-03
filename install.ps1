@@ -104,6 +104,8 @@ $lnk.WorkingDirectory = $App
 $lnk.Description = 'Open the Tarkov overlay + control panel now'
 $lnk.Save()
 
+Set-Content -Path (Join-Path $desktop 'Tarkov Flea Prices.url') -Value "[InternetShortcut]`r`nURL=http://localhost:8787/" -Encoding ASCII
+
 $lnk = $sh.CreateShortcut((Join-Path $desktop 'Update Tarkov Overlay.lnk'))
 $lnk.TargetPath = $pyw
 $lnk.Arguments = "`"$(Join-Path $App 'update_now.py')`""

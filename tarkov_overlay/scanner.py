@@ -5,7 +5,6 @@ Built to be fast and light on the game:
     tab bar (OVERALL / GEAR / HEALTH ...) to know; then it remembers what that tab bar
     looks like, so later checks are a ~2 ms picture comparison and labels vanish as
     soon as the inventory closes.
-  * Reads the loot panel first and shows it right away, then your inventory.
   * Skips the gear column and the tab bar (never priced anyway).
   * Only re-reads the part of the screen that CHANGED since the last scan (e.g. the
     loot panel when you open a body), and keeps everything else it already knows.
@@ -358,10 +357,9 @@ def _pick_monitor(monitors, setting):
 def _split_loot_first(box, loot_x, slot):
     """Read the loot panel (right side) first, then the rest; overlap by a slot so no
     item text is cut in half."""
-    x0, y0, x1, y1 = box
-    if not (x0 + slot < loot_x < x1 - slot):
-        return [box]
-    return [(max(x0, loot_x - slot), y0, x1, y1), (x0, y0, min(x1, loot_x + slot), y1)]
+    # Tested: reading the loot panel on its own makes RapidOCR's text detector miss items
+    # (it tunes itself to the picture it's given), so the area is read in one piece.
+    return [box]
 
 
 def _dedupe(matches, slot):
