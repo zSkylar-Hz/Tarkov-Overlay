@@ -147,7 +147,7 @@ def main():
 
     def reset_baseline():
         scanner.tracker.request_reset()
-        panel.status.setText("Baseline reset: your current inventory counts as 'already had'")
+        panel.status.setText("New raid: everything in your inventory now counts as yours")
 
     hk.reset_baseline.connect(reset_baseline)
     panel.settings_tab.reset_baseline.connect(reset_baseline)

@@ -52,8 +52,10 @@ class RapidOcr(OcrBackend):
         from rapidocr_onnxruntime import RapidOCR
         import numpy as np
         self._np = np
+        import os
+        threads = min(4, max(2, (os.cpu_count() or 4) // 3))
         try:
-            self._eng = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
+            self._eng = RapidOCR(intra_op_num_threads=threads, inter_op_num_threads=1)
         except TypeError:  # older versions don't take thread options
             self._eng = RapidOCR()
 
@@ -69,7 +71,10 @@ class RapidOcr(OcrBackend):
         im = img.convert("RGB")
         if scale and abs(scale - 1.0) > 0.01:
             im = im.resize((int(im.width * scale), int(im.height * scale)), Image.Resampling.LANCZOS)
-        res, _ = self._eng(self._np.array(im))
+        try:
+            res, _ = self._eng(self._np.array(im), use_cls=False)   # text is never upside down
+        except TypeError:
+            res, _ = self._eng(self._np.array(im))
         lines = []
         for box, text, score in res or []:
             text = (text or "").strip()

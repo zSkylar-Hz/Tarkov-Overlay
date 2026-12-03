@@ -1,16 +1,16 @@
 """Decide which recognized items are worth showing.
 
-* Anything inside the LOOT AREA (the container / body panel Tarkov opens on the
-  right side of the screen) is always shown.
+* Anything in the LOOT AREA (the container / body panel Tarkov opens on the right
+  side of the screen) is shown.
 * YOUR GEAR is never shown: anything in the equipment slots on the left (helmet,
   armor, dogtag, weapons, ...) and any worn-gear item (helmets, armor, rigs,
-  backpacks, headsets, secure container) in your inventory.
-* Other items in YOUR inventory (everything outside the loot area) are shown only if
-  they are NEW, meaning they weren't there when the baseline was taken. The
-  baseline is taken automatically on the first scan that sees your inventory,
-  and again whenever you press the reset hotkey (F7), e.g. at the start of a raid.
-* An item that only moved inside your inventory is not "new": if you have no
-  more of that item than at the baseline, it counts as one you already had.
+  backpacks, headsets, secure container).
+* Items in YOUR inventory are shown only if you LOOTED them: the item was seen in a
+  container / body this raid and wasn't already in your inventory before that.
+  Everything you brought into the raid is learned as "mine" the moment it's seen
+  (also when you scroll your backpack into view later), so it never lights up.
+* The "this raid" memory is cleared when you're back in your stash (out of raid) or
+  when you press F7.
 """
 from collections import Counter
 
@@ -28,10 +28,21 @@ def is_my_gear_type(item) -> bool:
     return item.name.lower().startswith("secure container")
 
 
+def key(m):
+    """Identity of an item on screen: its short name (stable even when several items
+    share it and the size measurement picks a different one between reads)."""
+    return m.item.short.lower()
+
+
 class Tracker:
     def __init__(self):
-        self.baseline = None      # list of (item_id, cx, cy) in screen px, or None
+        self.reset()
         self.reset_requested = False
+
+    def reset(self):
+        self.mine = Counter()     # how many of each item you had before looting it
+        self.looted = set()       # items seen in a container / body this raid
+        self.baseline = self.mine  # (status display)
 
     def request_reset(self):
         self.reset_requested = True
@@ -43,7 +54,7 @@ class Tracker:
         x0, y0, x1, y1 = area
         return x0 <= cx <= x1 and y0 <= cy <= y1
 
-    def filter(self, matches, mon_w, mon_h, settings, slot_px):
+    def split(self, matches, mon_w, mon_h, settings):
         loot, inv, tips = [], [], []
         for m in matches:
             if m.tile_rect is None:
@@ -55,10 +66,20 @@ class Tracker:
                 continue   # your equipped gear: never priced
             else:
                 inv.append(m)
+        return loot, inv, tips
 
-        if self.reset_requested or (self.baseline is None and len(inv) >= 3):
-            self.baseline = [(m.item.id, *_centre(m.tile_rect)) for m in inv]
+    def filter(self, matches, mon_w, mon_h, settings, slot_px=None):
+        if self.reset_requested:
+            self.reset()
             self.reset_requested = False
+        loot, inv, tips = self.split(matches, mon_w, mon_h, settings)
+
+        count = Counter(key(m) for m in inv)
+        for k, n in count.items():
+            if k not in self.looted and n > self.mine[k]:
+                self.mine[k] = n           # brought into the raid: yours
+        for m in loot:
+            self.looted.add(key(m))        # (after: what's already in your bag stays yours)
 
         out = []
         if settings.show_loot_area:
@@ -67,25 +88,11 @@ class Tracker:
             out += tips
         if not settings.new_items_only:
             return out + inv
-        if self.baseline is None:
-            return out
-
-        base_count = Counter(i for i, _, _ in self.baseline)
-        now_count = Counter(m.item.id for m in inv)
-        tol = slot_px * 0.5
-        for m in inv:
-            iid = m.item.id
-            cx, cy = _centre(m.tile_rect)
-            at_same_spot = any(b == iid and abs(bx - cx) < tol and abs(by - cy) < tol
-                               for b, bx, by in self.baseline)
-            if at_same_spot:
-                continue
-            if now_count[iid] <= base_count[iid]:
-                continue  # just moved around, not new
-            out.append(m)
+        # Looted items: show as many of each as you have beyond what you already had.
+        left = {k: n - self.mine[k] for k, n in count.items() if k in self.looted}
+        for m in sorted(inv, key=lambda m: (m.tile_rect[1], m.tile_rect[0]), reverse=True):
+            k = key(m)
+            if left.get(k, 0) > 0:
+                left[k] -= 1
+                out.append(m)
         return out
-
-
-def _centre(rect):
-    x, y, w, h = rect
-    return x + w / 2, y + h / 2

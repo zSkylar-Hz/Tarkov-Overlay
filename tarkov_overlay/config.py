@@ -47,6 +47,7 @@ class Settings:
     show_tooltips: bool = True          # price next to hover tooltips / inspect windows
     # Loot (container) panel as fractions of the screen: x0, y0, x1, y1. Tarkov puts it on the right.
     loot_area: list = field(default_factory=lambda: [0.655, 0.07, 1.0, 0.97])
+    show_in_stash: bool = False          # price everything in your stash (out of raid)
     hide_my_gear: bool = True           # never price the gear you brought in (helmet, armor, rig, backpack...)
     # Equipment-slot column on the left (earpiece ... sheath, dogtag, weapons): fractions x0, y0, x1, y1.
     gear_area: list = field(default_factory=lambda: [0.0, 0.05, 0.31, 0.92])

@@ -26,10 +26,14 @@ load are kept. Tick *No Flea Market* if your character can't use the flea, to us
 
 - **The container or body you're looting**: everything in it. Tarkov shows it on the right side
   of the screen. If your layout differs, use *Settings → Set loot area...* and drag a box over it.
-- **Your own inventory**: only **new** items, meaning ones you've picked up since the
-  *baseline*. The baseline (a snapshot of your inventory) is taken automatically the first time
-  the overlay sees your inventory. Press **F7** to take it again, e.g. at the start of each raid.
-  Items you just moved around don't count as new.
+- **Your own inventory**: only items you **looted this raid**: an item shows once it has
+  been seen in a container/body and then lands in your inventory. Everything you brought in
+  is learned as yours the moment it's seen (also when you scroll your backpack into view
+  later), so it never gets a label. This memory starts fresh when you're back in your
+  **stash** (out of raid), or when you press **F7**. Your stash itself isn't priced unless
+  you tick *Also price everything in my stash*.
+  (Items picked up straight off the ground never pass through a loot panel, so they don't
+  get a label in your bag; they do get one while you hover them.)
 - **Hover tooltips / inspect window**: the price appears next to the full item name.
 
 All of these can be switched on/off under *Settings → What to show*.
@@ -71,7 +75,7 @@ OCR uses RapidOCR, which the installer sets up (the Windows OCR engine is a fall
 
 | Key | Action |
 |---|---|
-| F7 | Reset baseline (your current inventory = "already had") |
+| F7 | New raid: forget looted items (everything in your inventory now counts as yours) |
 | F8 | Overlay on/off |
 | F9 | Scanning on/off |
 | F10 | Show/hide the control panel |
@@ -97,10 +101,16 @@ Settings and tags are saved in `%APPDATA%\TarkovOverlay\`.
 
 ## How recognition works
 
-Every scan (default 1.2 s, only while Tarkov is the focused window) the app:
+The app only works while the inventory is open. It recognizes the inventory by the tab bar
+(OVERALL · GEAR · HEALTH ...). The first time it reads the tab bar; after that it
+remembers what the bar looks like, so the check takes about 2 ms and labels disappear as
+soon as you close the inventory. When the inventory opens it reads the loot panel first
+and shows it straight away, then your inventory. After that it only re-reads what changed.
+
+Each read (every 0.25 s, only while Tarkov is the focused window):
 
 1. Screenshots the monitor (`mss`).
-2. Runs OCR on it, upscaled 2× because Tarkov's item text is tiny.
+2. Runs OCR (RapidOCR) on the part of the screen that changed.
 3. Matches the words against every item's **short name**, the text in the top-right corner of
    each tile. It handles common OCR slips (l/I/1, O/0) and does fuzzy matching on longer
    names. Full names in hover tooltips and inspect windows are matched too.
