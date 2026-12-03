@@ -52,8 +52,21 @@ def pythonw():
     return str(w if w.exists() else exe)
 
 
-def restart_self():
+CHECK_EVERY_SEC = 10 * 60
+
+
+def open_overlay():
+    log("launcher: opening overlay")
+    return subprocess.Popen([pythonw(), str(APP_DIR / "main.py"), "--minimized"],
+                            cwd=APP_DIR, creationflags=CREATE_NO_WINDOW)
+
+
+def restart_self(overlay=None):
+    """Load the new version: close the overlay, start a fresh launcher (which reopens it
+    straight away if Tarkov is running), and exit this one."""
     log("launcher: restarting to load new version")
+    if overlay is not None and overlay.poll() is None:
+        overlay.terminate()
     if _mutex:
         ctypes.windll.kernel32.CloseHandle(_mutex)  # let the new launcher take over
     subprocess.Popen([pythonw(), str(APP_DIR / "launcher.py")], cwd=APP_DIR, creationflags=CREATE_NO_WINDOW)
@@ -64,28 +77,32 @@ def main():
     if not single_instance():
         return
     log("launcher: started")
-    if updater.check_and_update(sys.executable, log):
-        restart_self()
+    updater.ensure_deps(sys.executable, log)
 
     overlay = None
     was_running = False
+    last_check = 0.0
     while True:
         running = tarkov_running()
+
         if running and not was_running:
-            # Tarkov just started (or was already open when we logged in)
-            if updater.check_and_update(sys.executable, log):
-                restart_self()  # the new launcher will see Tarkov running and open the overlay
-            log("launcher: Tarkov detected, opening overlay")
-            overlay = subprocess.Popen([pythonw(), str(APP_DIR / "main.py"), "--minimized"],
-                                       cwd=APP_DIR, creationflags=CREATE_NO_WINDOW)
+            # Tarkov just started: open immediately, no waiting on update checks.
+            overlay = open_overlay()
+            last_check = 0.0  # ...then make sure we're on the latest version
         elif not running and was_running:
             if overlay is not None and overlay.poll() is None:
                 log("launcher: Tarkov closed, closing overlay")
                 overlay.terminate()
             overlay = None
         was_running = running
-        time.sleep(3)
 
+        if time.time() - last_check > CHECK_EVERY_SEC:
+            last_check = time.time()
+            if updater.check_and_update(sys.executable, log):
+                updater.ensure_deps(sys.executable, log)
+                restart_self(overlay)
+
+        time.sleep(3)
 
 if __name__ == "__main__":
     try:

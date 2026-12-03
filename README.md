@@ -34,20 +34,28 @@ All of these can be switched on/off under *Settings → What to show*.
 
 ## Install (one time)
 
-1. Unzip anywhere and double-click **`install.bat`**.
-   It installs Python 3.12 if you don't have it, installs every dependency, and sets the overlay
-   to start automatically. It also adds a "Tarkov Overlay" shortcut to your desktop.
-2. In Tarkov, set **Settings → Graphics → Screen mode = Borderless**. Windows can't draw overlays
-   on top of exclusive fullscreen games.
+Open **PowerShell** (Start menu → type "PowerShell" → Enter), paste this line and press Enter:
 
-After that there's nothing to run. A small background launcher starts when you log into
-Windows. When `EscapeFromTarkov.exe` starts, it checks for updates and installs them, then
-opens the overlay. When Tarkov closes, the overlay closes too. The control panel starts
-minimized: press **F10** to open it. Log: `%APPDATA%\TarkovOverlay\launcher.log`.
+```powershell
+irm https://raw.githubusercontent.com/zSkylar-Hz/tarkov-overlay/main/install.ps1 | iex
+```
 
-**Auto-update:** `update_source.json` names the GitHub repo the launcher checks. Each time
-Tarkov starts, any new version pushed there is downloaded and installed, including new
-dependencies.
+That installs Python 3.12 if you don't have it, plus everything else, and sets the overlay to
+start by itself. (Alternative: download the repo as a ZIP, unzip, double-click `install.bat`.)
+
+In Tarkov, set **Settings → Graphics → Screen mode = Borderless**. Windows can't draw overlays
+on top of exclusive fullscreen games.
+
+After that you never have to run anything: **just open Tarkov.** A small background launcher
+starts when you log into Windows. When `EscapeFromTarkov.exe` starts, the overlay opens straight
+away, and it closes when Tarkov does. The control panel starts minimized: press **F10** to open
+it. Log: `%APPDATA%\TarkovOverlay\launcher.log`.
+
+**Auto-update:** the launcher checks `zSkylar-Hz/tarkov-overlay` every 10 minutes and when
+Tarkov starts. A new version is downloaded and installed by itself, with any new dependencies.
+If you're in game, the overlay restarts within a few seconds. Every start also checks that all
+dependencies are installed and repairs any that are missing. Updates only ever come from that
+repo, which only its owner can push to.
 
 To remove everything: `uninstall.bat` (your settings and tags in `%APPDATA%\TarkovOverlay` are kept).
 

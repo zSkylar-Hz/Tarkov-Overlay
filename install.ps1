@@ -6,7 +6,8 @@ $ProgressPreference = 'SilentlyContinue'
 
 $Root = Join-Path $env:LOCALAPPDATA 'TarkovOverlay'
 $App  = Join-Path $Root 'app'
-$Here = $PSScriptRoot
+$Here = $PSScriptRoot   # empty when run via the one-line "irm ... | iex" install
+$Repo = 'zSkylar-Hz/tarkov-overlay'
 
 function Say($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 
@@ -57,11 +58,18 @@ Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" 
 # ---------------------------------------------------------------- app files
 Say "Installing to $App"
 New-Item -ItemType Directory -Force -Path $App | Out-Null
-if (Test-Path (Join-Path $Here 'main.py')) {
+if ($Here -and (Test-Path (Join-Path $Here 'main.py'))) {
     # installing from an unzipped copy
     robocopy $Here $App /E /XD .venv __pycache__ /XF installed_version.json *.zip *.png /NFL /NDL /NJH /NJS /NP | Out-Null
 } else {
-    throw 'Run this from the unzipped tarkov-overlay folder.'
+    # one-line install: download the latest version straight from GitHub
+    $zip = Join-Path $env:TEMP 'tarkov-overlay.zip'
+    $tmp = Join-Path $env:TEMP 'tarkov-overlay-src'
+    Invoke-WebRequest "https://codeload.github.com/$Repo/zip/refs/heads/main" -OutFile $zip
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Expand-Archive $zip -DestinationPath $tmp -Force
+    $src = Get-ChildItem $tmp -Directory | Select-Object -First 1
+    robocopy $src.FullName $App /E /XD .venv /NFL /NDL /NJH /NJS /NP | Out-Null
 }
 
 # ---------------------------------------------------------------- venv + deps
@@ -99,4 +107,5 @@ $lnk.Save()
 # ---------------------------------------------------------------- start
 Start-Process $pyw -ArgumentList "`"$(Join-Path $App 'launcher.py')`"" -WorkingDirectory $App
 Say 'Done! The overlay will now open by itself every time you start Escape from Tarkov.'
+Say 'Updates you ask for install themselves in the background - nothing to do.'
 Say 'Remember: Tarkov must be in Borderless screen mode. F10 opens the control panel in game.'

@@ -45,6 +45,35 @@ def installed_sha():
         return ""
 
 
+_FLAGS = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+REQUIRED_IMPORTS = "import PyQt6.QtWidgets, mss, rapidfuzz, requests, PIL, pynput" + (
+    ", winocr" if sys.platform == "win32" else "")
+
+
+def _console_python(python_exe=None):
+    py = python_exe or sys.executable
+    if py.lower().endswith("pythonw.exe"):
+        py = py[:-5] + ".exe"  # pip needs the console interpreter
+    return py
+
+
+def pip_install(python_exe=None, log=print):
+    r = subprocess.run([_console_python(python_exe), "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                        "-r", str(APP_DIR / "requirements.txt")],
+                       capture_output=True, text=True, creationflags=_FLAGS, check=False)
+    log("updater: dependencies installed" if r.returncode == 0 else f"updater: pip failed: {r.stderr[-500:]}")
+    return r.returncode == 0
+
+
+def ensure_deps(python_exe=None, log=print):
+    """Make sure everything the overlay needs is installed; repair it if not."""
+    r = subprocess.run([_console_python(python_exe), "-c", REQUIRED_IMPORTS],
+                       capture_output=True, text=True, creationflags=_FLAGS, check=False)
+    if r.returncode != 0:
+        log(f"updater: missing dependency ({r.stderr.strip().splitlines()[-1] if r.stderr else '?'}), repairing")
+        pip_install(python_exe, log)
+
+
 def check_and_update(python_exe=None, log=print) -> bool:
     """Returns True if new code was installed (caller should restart)."""
     repo, branch = source()
@@ -87,12 +116,7 @@ def check_and_update(python_exe=None, log=print) -> bool:
 
     if _sha(APP_DIR / "requirements.txt") != old_req:
         log("updater: requirements changed, installing")
-        py = python_exe or sys.executable
-        if py.lower().endswith("pythonw.exe"):
-            py = py[:-5] + ".exe"  # pip needs the console interpreter
-        flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
-        subprocess.run([py, "-m", "pip", "install", "-q", "-r", str(APP_DIR / "requirements.txt")],
-                       creationflags=flags, check=False)
+        pip_install(python_exe, log)
 
     STATE_FILE.write_text(json.dumps({"sha": latest}), encoding="utf-8")
     log(f"updater: installed {latest[:7]}")
