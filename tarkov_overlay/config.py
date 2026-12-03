@@ -17,7 +17,7 @@ TAG_COLORS = {
 @dataclass
 class Settings:
     # data
-    # Market is always the SEASONAL one (no PvP / PvE).
+    market: str = "regular"             # "regular" (PvP) or "pvp-season" (Seasonal). No PvE.
     no_flea: bool = False               # seasonal "No Flea Market" modifier -> trader prices only
     flea_price_source: str = "lastLow"  # "lastLow" or "avg24h"
     flea_fee_pct: float = 0.0           # rough % to subtract from flea price

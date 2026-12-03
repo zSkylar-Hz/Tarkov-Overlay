@@ -14,11 +14,11 @@ Each item gets a label with its **best sell price** and where to get it (Flea, o
 trader). Multi-slot items also show per-slot value. Ammo labels show **Pen / Damage**
 instead (`P44 D49`, and `D39x8` for buckshot).
 
-Prices, hideout requirements and ammo stats come from the free [tarkov.dev](https://tarkov.dev) API.
-They're cached and refreshed every 15 minutes. **Only the Seasonal market is used.** Regular PvP
-and PvE prices are never shown. If the seasonal prices can't be loaded, the panel shows an error
-instead of falling back to other prices. If your seasonal character has the *No Flea Market*
-modifier, tick that box in Settings to use trader prices only.
+Prices, hideout requirements and ammo stats come from the free [tarkov.dev](https://tarkov.dev)
+JSON data service (`json.tarkov.dev`), cached and refreshed every 15 minutes. The market is
+**Regular PvP** by default. *Settings → Market* can switch it to **Seasonal**. PvE is never used.
+If prices can't be loaded, the bottom-left of the panel says so, and the last prices that did
+load are kept. Tick *No Flea Market* if your character can't use the flea, to use trader prices only.
 
 ## What gets highlighted
 

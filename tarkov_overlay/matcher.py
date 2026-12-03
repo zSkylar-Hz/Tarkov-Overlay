@@ -48,6 +48,13 @@ class Match:
     full_name: bool = False
 
 
+def _ambiguous(hit):
+    """Loose rounds share a short name with their ammo pack; that isn't a real ambiguity."""
+    if hit[0].is_ammo:
+        return sum(1 for i in hit if i.is_ammo) > 1
+    return len(hit) > 1
+
+
 class Matcher:
     def __init__(self, items: dict[str, Item]):
         self.short_idx: dict[str, list[Item]] = {}
@@ -59,10 +66,10 @@ class Matcher:
             n = norm(it.name)
             if len(n) >= 6:
                 self.name_idx.setdefault(n, []).append(it)
-        # Highest value first so an ambiguous short name shows the best case.
         for idx in (self.short_idx, self.name_idx):
             for lst in idx.values():
-                lst.sort(key=lambda i: i.best_price, reverse=True)
+                # loose ammo rounds first (packs share their short name), then most valuable
+                lst.sort(key=lambda i: (i.is_ammo, i.best_price), reverse=True)
         self.loose_idx: dict[str, list[Item]] = {}
         for k, lst in self.short_idx.items():
             self.loose_idx.setdefault(loose(k), []).extend(lst)
@@ -92,7 +99,7 @@ class Matcher:
                 full = norm(" ".join(w.text for w in cluster))
                 hit = self.name_idx.get(full)
                 if hit and len(cluster) >= 2:
-                    out.append(Match(hit[0], len(hit) > 1, _union(cluster), None, full_name=True))
+                    out.append(Match(hit[0], _ambiguous(hit), _union(cluster), None, full_name=True))
                     continue
                 # 2) short names, longest span first
                 i = 0
@@ -106,7 +113,7 @@ class Matcher:
                         hit = self._lookup_short(key, fuzzy and span == 1)
                         if hit:
                             tr = _union(ws)
-                            out.append(Match(hit[0], len(hit) > 1, tr, _tile(tr, hit[0], slot_px)))
+                            out.append(Match(hit[0], _ambiguous(hit), tr, _tile(tr, hit[0], slot_px)))
                             i += span
                             matched = True
                             break

@@ -279,8 +279,12 @@ class SettingsTab(QWidget):
             f.addRow(l)
 
         section("Prices")
-        f.addRow("Market", QLabel("<b>Seasonal</b> (regular PvP and PvE prices are never used)"))
-        self.no_flea = QCheckBox("My seasonal character has the No Flea Market modifier (use trader prices only)")
+        self.market = QComboBox()
+        self.market.addItem("Regular PvP", "regular")
+        self.market.addItem("Seasonal", "pvp-season")
+        self.market.setCurrentIndex(max(0, self.market.findData(s.market)))
+        f.addRow("Market", self.market)
+        self.no_flea = QCheckBox("No Flea Market (e.g. seasonal modifier): use trader prices only")
         self.no_flea.setChecked(s.no_flea)
         f.addRow("", self.no_flea)
         self.flea_src = QComboBox(); self.flea_src.addItems(["lastLow", "avg24h"]); self.flea_src.setCurrentText(s.flea_price_source)
@@ -369,8 +373,9 @@ class SettingsTab(QWidget):
 
     def apply(self):
         s = self.store.settings
-        reload = (s.no_flea != self.no_flea.isChecked() or s.flea_price_source != self.flea_src.currentText()
+        reload = (s.market != self.market.currentData() or s.no_flea != self.no_flea.isChecked() or s.flea_price_source != self.flea_src.currentText()
                   or s.flea_fee_pct != self.fee.value())
+        s.market = self.market.currentData()
         s.no_flea = self.no_flea.isChecked()
         s.new_items_only = self.new_only.isChecked()
         s.show_loot_area = self.show_loot.isChecked()

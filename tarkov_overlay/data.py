@@ -1,4 +1,9 @@
-"""Item / price / hideout / ammo data from the public tarkov.dev GraphQL API."""
+"""Item / price / hideout / ammo data from tarkov.dev's JSON data service (json.tarkov.dev).
+
+tarkov.dev moved its data off the old GraphQL API (api.tarkov.dev/graphql). The JSON
+service serves one file per game mode (regular = PvP, pvp-season = seasonal), with names
+stored as translation keys that are resolved from the matching *_en files.
+"""
 import json
 import time
 from dataclasses import dataclass, field
@@ -7,48 +12,8 @@ import requests
 
 from .paths import app_dir
 
-API_URL = "https://api.tarkov.dev/graphql"
-
-QUERY = """
-query Overlay($mode: GameMode) {
-  items(lang: en, gameMode: $mode) {
-    id
-    name
-    shortName
-    width
-    height
-    basePrice
-    avg24hPrice
-    lastLowPrice
-    types
-    sellFor {
-      priceRUB
-      vendor { name normalizedName }
-    }
-    properties {
-      __typename
-      ... on ItemPropertiesAmmo {
-        caliber
-        damage
-        penetrationPower
-        armorDamage
-        projectileCount
-        fragmentationChance
-      }
-    }
-  }
-  hideoutStations(lang: en, gameMode: $mode) {
-    name
-    levels {
-      level
-      itemRequirements {
-        count
-        item { id }
-      }
-    }
-  }
-}
-"""
+JSON_URL = "https://json.tarkov.dev"
+MARKETS = {"regular": "Regular PvP", "pvp-season": "Seasonal"}
 
 # Hideout requirements that are generic currency are not worth flagging.
 CURRENCY_IDS = {
@@ -117,78 +82,99 @@ class DataStore:
         self.items: dict[str, Item] = {}
         self.loaded_at = 0.0
         self.source = ""
-        self.mode = None  # tarkov.dev's name for the seasonal game mode, found at runtime
 
-    def _cache_path(self):
-        return app_dir() / "cache_seasonal.json"
+    def _cache_path(self, market):
+        return app_dir() / f"cache_{market}.json"
 
     def load(self, settings, force=False) -> str:
-        """Load SEASONAL prices from cache if fresh, else from the API. Returns a status message.
-        Never falls back to regular PvP or PvE prices."""
-        cache = self._cache_path()
+        """Load prices for the chosen market from cache if fresh, else from tarkov.dev.
+        Returns a status message for the panel."""
+        market = settings.market if settings.market in MARKETS else "regular"
+        label = MARKETS[market]
+        cache = self._cache_path(market)
         raw = None
         if not force and cache.exists():
             try:
                 blob = json.loads(cache.read_text(encoding="utf-8"))
-                age = time.time() - blob["fetched_at"]
-                if age < settings.data_max_age_min * 60:
+                if time.time() - blob["fetched_at"] < settings.data_max_age_min * 60:
                     raw, self.loaded_at, self.source = blob["data"], blob["fetched_at"], "cache"
             except Exception:
                 raw = None
         if raw is None:
             try:
-                mode = self.mode or resolve_seasonal_mode()
-                self.mode = mode
-                raw = _post(QUERY, {"mode": mode})
+                raw = fetch_market(market)
                 self.loaded_at, self.source = time.time(), "tarkov.dev"
-                cache.write_text(json.dumps({"fetched_at": self.loaded_at, "mode": mode, "data": raw}),
-                                 encoding="utf-8")
+                cache.write_text(json.dumps({"fetched_at": self.loaded_at, "data": raw}), encoding="utf-8")
             except Exception as e:
-                if cache.exists():  # stale seasonal cache is better than nothing
+                if cache.exists():  # old prices are better than none
                     blob = json.loads(cache.read_text(encoding="utf-8"))
-                    raw, self.loaded_at, self.source = blob["data"], blob["fetched_at"], "OLD cache (API down)"
+                    raw, self.loaded_at, self.source = blob["data"], blob["fetched_at"], "OLD cache (tarkov.dev down)"
                 else:
-                    return f"Could not load seasonal prices: {e}"
+                    return f"Could not load {label} prices: {e}"
         self.items = build_items(raw, settings)
         age_min = (time.time() - self.loaded_at) / 60
-        return f"Seasonal market: {len(self.items)} items from {self.source} ({age_min:.0f} min old)"
+        return f"{label} market: {len(self.items)} items from {self.source} ({age_min:.0f} min old)"
 
 
-def _post(query, variables=None):
-    r = requests.post(
-        API_URL,
-        json={"query": query, "variables": variables or {}},
-        headers={"Content-Type": "application/json", "User-Agent": "TarkovOverlay/0.2"},
-        timeout=60,
-    )
-    body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-    if not body.get("data"):
-        errs = body.get("errors") or [f"HTTP {r.status_code}"]
-        e = errs[0]
-        raise RuntimeError(e.get("message") if isinstance(e, dict) else str(e))
-    return body["data"]
+def _get_json(path):
+    r = requests.get(f"{JSON_URL}/{path}", timeout=90,
+                     headers={"User-Agent": "TarkovOverlay/0.3", "Accept-Encoding": "gzip"})
+    r.raise_for_status()
+    return r.json()["data"]
 
 
-def resolve_seasonal_mode() -> str:
-    """Find the API's name for the seasonal market. Ask the schema first, then try likely names."""
-    try:
-        data = _post('{ __type(name: "GameMode") { enumValues { name } } }')
-        names = [v["name"] for v in (data.get("__type") or {}).get("enumValues") or []]
-        for n in names:
-            if "season" in n.lower():
-                return n
-        if names:
-            raise RuntimeError(f"tarkov.dev has no seasonal game mode (modes: {', '.join(names)})")
-    except RuntimeError as e:
-        if "no seasonal" in str(e):
-            raise
-    for guess in ("seasonal", "season"):
-        try:
-            if _post("query($m: GameMode) { items(gameMode: $m, limit: 1) { id } }", {"m": guess}).get("items"):
-                return guess
-        except Exception:
-            pass
-    raise RuntimeError("could not find the seasonal market on tarkov.dev")
+def fetch_market(market: str) -> dict:
+    """Download one market and convert it to the compact shape build_items() reads."""
+    items = _get_json(f"{market}/items")["items"]
+    tr = _get_json(f"{market}/items_en")
+    traders = _get_json(f"{market}/traders")
+    trader_tr = _get_json(f"{market}/traders_en")
+    hideout = _get_json(f"{market}/hideout")
+    hideout_tr = _get_json(f"{market}/hideout_en")
+
+    def t(table, key):
+        return table.get(key, key) if isinstance(key, str) else key
+
+    trader_names = {tid: t(trader_tr, tv.get("name")) for tid, tv in traders.items()}
+    trader_slug = {tid: tv.get("normalizedName", "") for tid, tv in traders.items()}
+
+    out_items = []
+    for it in items.values():
+        props = it.get("properties") or {}
+        ammo = None
+        if props.get("propertiesType") == "ItemPropertiesAmmo":
+            ammo = {
+                "__typename": "ItemPropertiesAmmo",
+                "caliber": props.get("caliber"),
+                "damage": props.get("damage", it.get("damage")),
+                "penetrationPower": props.get("penetrationPower", it.get("penetrationPower")),
+                "armorDamage": props.get("armorDamage", it.get("armorDamage")),
+                "projectileCount": props.get("projectileCount", it.get("projectileCount")),
+                "fragmentationChance": props.get("fragmentationChance", it.get("fragmentationChance")),
+            }
+        out_items.append({
+            "id": it["id"],
+            "name": t(tr, it.get("name")),
+            "shortName": t(tr, it.get("shortName")),
+            "width": it.get("width"), "height": it.get("height"),
+            "avg24hPrice": it.get("avg24hPrice"), "lastLowPrice": it.get("lastLowPrice"),
+            "types": it.get("types") or [],
+            "sellFor": [{"priceRUB": s.get("priceRUB") or 0,
+                         "vendor": {"name": trader_names.get(s.get("trader"), "?"),
+                                    "normalizedName": trader_slug.get(s.get("trader"), "")}}
+                        for s in it.get("sellToTrader") or []],
+            "properties": ammo,
+        })
+
+    stations = hideout.values() if isinstance(hideout, dict) else hideout
+    out_hideout = [{
+        "name": t(hideout_tr, st.get("name")),
+        "levels": [{"level": lv.get("level"),
+                    "itemRequirements": [{"count": r.get("count"), "item": {"id": r.get("item")}}
+                                         for r in lv.get("itemRequirements") or []]}
+                   for lv in st.get("levels") or []],
+    } for st in stations]
+    return {"items": out_items, "hideoutStations": out_hideout}
 
 
 def build_items(raw, settings) -> dict[str, Item]:
