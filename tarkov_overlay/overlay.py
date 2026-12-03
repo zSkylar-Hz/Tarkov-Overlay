@@ -69,14 +69,12 @@ class Overlay(QWidget):
 
         for m in self.matches:
             tag = classify(m.item, s)
-            if tag is None and not s.show_untagged:
+            if tag is None and not s.show_untagged:   # untagged ammo
                 continue
             color = QColor(TAG_COLORS[tag])
-            text = label(m.item, s)
+            text = label(m.item, s, m.price_range)
             if m.ambiguous:
                 text += " ?"
-            if tag == "purple" and m.item.hideout_need:
-                text += f" HO x{m.item.hideout_need}"
 
             if m.tile_rect:
                 x, y, w, h = (v * k for v in m.tile_rect)

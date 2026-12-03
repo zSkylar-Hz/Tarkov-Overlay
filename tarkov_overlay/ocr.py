@@ -38,6 +38,10 @@ class OcrBackend:
     def recognize(self, img: Image.Image, scale: float) -> list[list[Word]]:
         raise NotImplementedError
 
+    def read_line(self, img: Image.Image) -> str | None:
+        """Read one known line of text (no text detection). None = not supported."""
+        return None
+
 
 class RapidOcr(OcrBackend):
     """RapidOCR (PaddleOCR models on onnxruntime): best accuracy on Tarkov's tiny item text.
@@ -52,6 +56,14 @@ class RapidOcr(OcrBackend):
             self._eng = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
         except TypeError:  # older versions don't take thread options
             self._eng = RapidOCR()
+
+    def read_line(self, img):
+        try:
+            res = self._eng(self._np.array(img.convert("RGB")), use_det=False, use_cls=False, use_rec=True)
+        except TypeError:
+            return None
+        res = res[0] if isinstance(res, tuple) else res
+        return " ".join(str(r[1]) for r in (res or []) if len(r) > 1)
 
     def recognize(self, img, scale):
         im = img.convert("RGB")

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, asdict
 
 from .paths import app_dir
 
-TAGS = ("green", "purple", "red", "plain")  # plain = force no color, overrides auto rules
+TAGS = ("green", "red")  # manual overrides; purple comes from the Needed list
 TAG_COLORS = {
     "green": "#3ddc54",
     "purple": "#b45cff",
@@ -25,14 +25,14 @@ class Settings:
     data_max_age_min: int = 15
 
     # rules
-    green_threshold: int = 25000
+    green_threshold: int = 15000        # green if value per slot >= this, red otherwise
     threshold_per_slot: bool = True
-    auto_purple_hideout: bool = True
-    show_untagged: bool = True
+    show_untagged: bool = True          # show untagged ammo (gray)
+    needed_items: list = field(default_factory=list)  # item ids from the Needed tab -> purple
 
     # scanning
     scan_enabled: bool = True
-    scan_interval_ms: int = 1200
+    scan_interval_ms: int = 250
     only_when_tarkov_focused: bool = True
     monitor: int = 1                    # mss monitor index (1 = primary)
     ocr_backend: str = "auto"           # auto (= rapidocr, then windows, tesseract) / rapidocr / windows / tesseract
@@ -80,6 +80,14 @@ class ConfigStore:
                         setattr(s, k, v)
             except Exception as e:  # corrupt file -> keep defaults
                 print(f"[config] could not read settings: {e}")
+        if s.settings_version < 6:
+            # v6: green/red for everything at 15k per slot; purple = your Needed list (no hideout).
+            s.green_threshold, s.threshold_per_slot, s.scan_interval_ms = 15000, True, 250
+            for iid, tag in list(s.tags.items()):
+                if tag == "purple" and iid not in s.needed_items:
+                    s.needed_items.append(iid)
+                if tag not in ("green", "red"):
+                    del s.tags[iid]
         if s.settings_version < 5:
             # v5: new OCR engine (RapidOCR) reads best at native size.
             s.ocr_backend, s.ocr_upscale = "auto", 1.0
@@ -87,7 +95,7 @@ class ConfigStore:
             # One-time switch: you asked for the Seasonal market. After this, whatever
             # you pick in Settings -> Market is kept.
             s.market = "pvp-season"
-        s.settings_version = 5
+        s.settings_version = 6
         return s
 
     def save(self):

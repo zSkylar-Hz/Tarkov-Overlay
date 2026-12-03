@@ -11,6 +11,8 @@ size from tarkov.dev is used.
 """
 import numpy as np
 
+from .matcher import resolve
+
 EDGE_DIFF = 10        # brightness jump that counts as an edge pixel
 EDGE_FRACTION = 0.6   # share of a line's pixels that must be edge pixels
 
@@ -73,7 +75,7 @@ def refine(matches, edges: EdgeMap, slot: float):
         # Real borders only sit at whole-slot distances: 1 slot (squeezed into a single slot,
         # e.g. special slots), the item's width, or its height (rotated). Take the nearest
         # candidate that has a real border line; lines inside the item's picture are ignored.
-        cands = sorted({1, m.item.width, m.item.height})
+        cands = sorted({1} | {d for c in (m.candidates or [m.item]) for d in (c.width, c.height)})
         tol = slot * 0.18
         width = None
         for k in cands:
@@ -93,9 +95,12 @@ def refine(matches, edges: EdgeMap, slot: float):
             if edge is not None:
                 height = edge - top
                 break
+        measured_ok = width is not None and height is not None
         if width is None:
             width = m.item.width * slot
         if height is None:
             height = m.item.height * slot
         m.tile_rect = (right - width, top, width, height)
+        if measured_ok:
+            resolve(m, (width, height), slot)   # pick the candidate whose size fits
     return matches

@@ -3,7 +3,7 @@ from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMainWindow, QPushButton, QSpinBox, QTableView,
+    QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QPushButton, QSpinBox, QTableView,
     QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -53,8 +53,6 @@ class _TagModel(QAbstractTableModel):
                 c = QColor(TAG_COLORS[tag])
                 c.setAlpha(70 if self.store.get_tag(it.id) else 30)  # manual = stronger
                 return c
-        if role == Qt.ItemDataRole.ToolTipRole and it.hideout_uses:
-            return "Hideout: " + ", ".join(it.hideout_uses)
         return None
 
     def refresh(self):
@@ -79,7 +77,6 @@ class ItemModel(_TagModel):
         ("Best trader", lambda i, s: f"{fmt_rub(i.trader_price)} {i.trader_name}", lambda i, s: i.trader_price),
         ("Best", lambda i, s: f"{fmt_rub(i.best_price)} {i.best_where}", lambda i, s: i.best_price),
         ("Per slot", lambda i, s: fmt_rub(i.per_slot), lambda i, s: i.per_slot),
-        ("Hideout", lambda i, s: str(i.hideout_need) if i.hideout_need else "", lambda i, s: i.hideout_need),
         ("Tag", _tag_text, None),
     ]
 
@@ -127,8 +124,6 @@ class Filter(QSortFilterProxyModel):
         tag = classify(it, self.store.settings)
         if m == "Manually tagged":
             return bool(self.store.get_tag(it.id))
-        if m == "Hideout items":
-            return it.hideout_need > 0
         if m == "Untagged":
             return tag is None
         return tag == m.lower()
@@ -155,7 +150,7 @@ class _TableTab(QWidget):
         self.search = QLineEdit(placeholderText="Search name or short name...")
         self.search.textChanged.connect(lambda t: self.proxy.set(text=t))
         self.mode = QComboBox()
-        self.mode.addItems(["All", "Green", "Purple", "Red", "Manually tagged", "Untagged", "Hideout items"])
+        self.mode.addItems(["All", "Green", "Red", "Purple", "Manually tagged", "Untagged"])
         self.mode.currentTextChanged.connect(lambda t: self.proxy.set(mode=t))
 
         self.top = QHBoxLayout()
@@ -211,15 +206,113 @@ class _TableTab(QWidget):
 class ItemsTab(_TableTab):
     def __init__(self, store, items):
         super().__init__(store, ItemModel(store, items), [
-            ("Green (loot)", "green"), ("Purple (hideout)", "purple"), ("Red (leave it)", "red"),
-            ("No color", "plain"), ("Clear (use auto rules)", None),
+            ("Always green", "green"), ("Always red", "red"), ("Clear (use price)", None),
         ])
+        need_b = QPushButton("Add to Needed (purple)")
+        need_b.setStyleSheet(f"QPushButton {{ border: 2px solid {TAG_COLORS['purple']}; padding: 4px 10px; }}")
+        need_b.clicked.connect(self.add_needed)
+        self.btns.insertWidget(self.btns.count() - 1, need_b)
         self.view.sortByColumn(6, Qt.SortOrder.DescendingOrder)
-        hint = QLabel("Auto rules (Settings tab): items needed for hideout -> purple, value >= threshold -> green. "
-                      "Manual tags always win. Use 'No color' to un-purple hideout items you've already built.")
+        hint = QLabel("Every item is GREEN if its value per slot is at or above your threshold (Settings), "
+                      "otherwise RED. Items on your Needed list are PURPLE. Tags here override the price rule.")
         hint.setWordWrap(True)
         hint.setStyleSheet("color: #888;")
         self.layout().insertWidget(0, hint)
+
+
+    def add_needed(self):
+        for it in self.selected_items():
+            if it.id not in self.store.settings.needed_items:
+                self.store.settings.needed_items.append(it.id)
+        self.commit()
+        self.needed_changed.emit()
+
+    needed_changed = pyqtSignal()
+
+
+class NeededTab(QWidget):
+    """Your own list of items you need (quests, hideout, crafts...). They show PURPLE in raid."""
+    changed = pyqtSignal()
+
+    def __init__(self, store, data):
+        super().__init__()
+        self.store, self.data = store, data
+        hint = QLabel("Items you need show up PURPLE in game. Search, select, and Add. "
+                      "Remove them once you have enough.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: #888;")
+        self.search = QLineEdit(placeholderText="Search an item to add (name or short name)...")
+        self.results = QListWidget()
+        self.results.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.results.itemDoubleClicked.connect(lambda _: self.add())
+        add_b = QPushButton("Add selected  →")
+        add_b.setStyleSheet(f"QPushButton {{ border: 2px solid {TAG_COLORS['purple']}; padding: 4px 10px; }}")
+        add_b.clicked.connect(self.add)
+        self.needed = QListWidget()
+        self.needed.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.needed.itemDoubleClicked.connect(lambda _: self.remove())
+        rem_b = QPushButton("Remove selected")
+        rem_b.clicked.connect(self.remove)
+        clear_b = QPushButton("Clear list")
+        clear_b.clicked.connect(self.clear)
+
+        left = QVBoxLayout(); left.addWidget(self.search); left.addWidget(self.results); left.addWidget(add_b)
+        right = QVBoxLayout(); self.count_lbl = QLabel(); right.addWidget(self.count_lbl)
+        right.addWidget(self.needed)
+        rb = QHBoxLayout(); rb.addWidget(rem_b); rb.addWidget(clear_b); rb.addStretch(); right.addLayout(rb)
+        cols = QHBoxLayout(); cols.addLayout(left, 1); cols.addLayout(right, 1)
+        lay = QVBoxLayout(self); lay.addWidget(hint); lay.addLayout(cols)
+        self.search.textChanged.connect(self.do_search)
+        self.do_search("")
+        self.refresh()
+
+    def _row(self, it):
+        w = QListWidgetItem(f"{it.name}   [{it.short}]   {fmt_rub(it.best_price)} {it.best_where}")
+        w.setData(Qt.ItemDataRole.UserRole, it.id)
+        return w
+
+    def do_search(self, text):
+        self.results.clear()
+        t = text.strip().lower()
+        if len(t) < 2:
+            self.results.addItem("Type at least 2 letters...")
+            return
+        hits = [i for i in self.data.items.values()
+                if "preset" not in i.types and (t in i.name.lower() or t in i.short.lower())]
+        hits.sort(key=lambda i: (not i.short.lower().startswith(t), not i.name.lower().startswith(t), i.name))
+        for it in hits[:200]:
+            self.results.addItem(self._row(it))
+
+    def add(self):
+        for w in self.results.selectedItems():
+            iid = w.data(Qt.ItemDataRole.UserRole)
+            if iid and iid not in self.store.settings.needed_items:
+                self.store.settings.needed_items.append(iid)
+        self._commit()
+
+    def remove(self):
+        drop = {w.data(Qt.ItemDataRole.UserRole) for w in self.needed.selectedItems()}
+        self.store.settings.needed_items = [i for i in self.store.settings.needed_items if i not in drop]
+        self._commit()
+
+    def clear(self):
+        self.store.settings.needed_items = []
+        self._commit()
+
+    def _commit(self):
+        self.store.save()
+        self.refresh()
+        self.changed.emit()
+
+    def refresh(self):
+        self.needed.clear()
+        for iid in self.store.settings.needed_items:
+            it = self.data.items.get(iid)
+            if it:
+                w = self._row(it)
+                w.setForeground(QColor(TAG_COLORS["purple"]))
+                self.needed.addItem(w)
+        self.count_lbl.setText(f"<b>Needed ({self.needed.count()})</b> - shown purple in game")
 
 
 class AmmoTab(_TableTab):
@@ -295,12 +388,10 @@ class SettingsTab(QWidget):
         section("Color rules")
         self.thresh = QSpinBox(minimum=0, maximum=10_000_000, singleStep=5000, value=s.green_threshold, prefix="₽ ")
         self.thresh.setGroupSeparatorShown(True)
-        f.addRow("Green if value >=", self.thresh)
+        f.addRow("Green if value >= (else red)", self.thresh)
         self.per_slot = QCheckBox("Compare value per inventory slot (recommended)"); self.per_slot.setChecked(s.threshold_per_slot)
         f.addRow("", self.per_slot)
-        self.hideout = QCheckBox("Auto-purple items needed for hideout upgrades"); self.hideout.setChecked(s.auto_purple_hideout)
-        f.addRow("", self.hideout)
-        self.untagged = QCheckBox("Show price on items with no color too (dotted gray)"); self.untagged.setChecked(s.show_untagged)
+        self.untagged = QCheckBox("Show ammo you haven't tagged in the Ammo tab (gray, with pen/damage)"); self.untagged.setChecked(s.show_untagged)
         f.addRow("", self.untagged)
 
         section("What to show")
@@ -391,7 +482,6 @@ class SettingsTab(QWidget):
         s.flea_fee_pct = self.fee.value()
         s.green_threshold = self.thresh.value()
         s.threshold_per_slot = self.per_slot.isChecked()
-        s.auto_purple_hideout = self.hideout.isChecked()
         s.show_untagged = self.untagged.isChecked()
         s.scan_enabled = self.scan.isChecked()
         s.only_when_tarkov_focused = self.focus.isChecked()
@@ -422,8 +512,13 @@ class Panel(QMainWindow):
         self.items_tab = ItemsTab(store, [i for i in items if not i.is_ammo])
         self.ammo_tab = AmmoTab(store, [i for i in items if i.is_ammo])
         self.settings_tab = SettingsTab(store)
+        self.needed_tab = NeededTab(store, data)
         tabs.addTab(self.items_tab, "Items")
+        tabs.addTab(self.needed_tab, "Needed (purple)")
         tabs.addTab(self.ammo_tab, "Ammo")
+        # keep the Needed list and the Items table colors in step
+        self.items_tab.needed_changed.connect(self.needed_tab.refresh)
+        self.needed_tab.changed.connect(self.items_tab.model.refresh)
         tabs.addTab(self.settings_tab, "Settings")
         self.status = QLabel()
         self.data_status = QLabel()
@@ -442,7 +537,10 @@ class Panel(QMainWindow):
         self.items_tab.model.set_items([i for i in items if not i.is_ammo])
         self.ammo_tab.model.set_items([i for i in items if i.is_ammo])
         self.ammo_tab.fill_calibers()
+        self.needed_tab.refresh()
+        self.needed_tab.do_search(self.needed_tab.search.text())
 
     def refresh_colors(self):
+        self.needed_tab.refresh()
         self.items_tab.model.refresh()
         self.ammo_tab.model.refresh()

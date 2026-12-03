@@ -6,7 +6,7 @@ matched short name gives us the tile's top-right corner; the item's width/height
 the inspect window show the *full* name, which we also match (no tile then).
 """
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz, process
 
@@ -50,6 +50,36 @@ class Match:
     text_rect: tuple       # x, y, w, h  (screen px of the monitor)
     tile_rect: tuple | None
     full_name: bool = False
+    candidates: list = field(default_factory=list)  # every item sharing this short name
+    price_range: tuple | None = None                # (low, high) when candidates differ in price
+
+
+def _make(hit, text_rect, tile_rect, full_name=False):
+    m = Match(hit[0], _ambiguous(hit), text_rect, tile_rect, full_name, candidates=list(hit))
+    resolve(m)
+    return m
+
+
+def resolve(m: Match, measured=None, slot=None):
+    """Pick the item to show among candidates sharing a short name. With a measured tile
+    size, keep only candidates of that size; if prices still differ, show the range."""
+    cands = m.candidates or [m.item]
+    if m.item.is_ammo or (cands and cands[0].is_ammo):
+        cands = [c for c in cands if c.is_ammo] or cands   # loose rounds, not ammo packs
+    if measured and slot:
+        mw, mh = round(measured[0] / slot), round(measured[1] / slot)
+        exact = [c for c in cands if (c.width, c.height) == (mw, mh)]
+        rotated = [c for c in cands if (c.height, c.width) == (mw, mh)]
+        if exact or rotated:
+            cands = exact or rotated   # normal orientation first, rotated only if nothing else fits
+    priced = [c for c in cands if c.best_price > 0]
+    if priced:
+        cands = priced     # unsellable look-alikes (quest items...) don't count
+    cands = sorted(cands, key=lambda c: c.best_price, reverse=True)
+    m.item = cands[0]
+    lo, hi = cands[-1].best_price, cands[0].best_price
+    m.price_range = (lo, hi) if len(cands) > 1 and hi > lo * 1.1 else None
+    m.ambiguous = len(cands) > 1 and m.price_range is None and len({c.name for c in cands}) > 1
 
 
 def _ambiguous(hit):
@@ -64,6 +94,8 @@ class Matcher:
         self.short_idx: dict[str, list[Item]] = {}
         self.name_idx: dict[str, list[Item]] = {}
         for it in items.values():
+            if "preset" in (it.types or ()):
+                continue  # pre-built gun listings, never an item you find in raid
             k = norm(it.short)
             if len(k) >= 2 and k not in STOPWORDS:
                 self.short_idx.setdefault(k, []).append(it)
@@ -103,7 +135,7 @@ class Matcher:
                 full = norm(" ".join(w.text for w in cluster))
                 hit = self.name_idx.get(full)
                 if hit and len(cluster) >= 2:
-                    out.append(Match(hit[0], _ambiguous(hit), _union(cluster), None, full_name=True))
+                    out.append(_make(hit, _union(cluster), None, full_name=True))
                     continue
                 # 2) short names, longest span first
                 i = 0
@@ -117,7 +149,7 @@ class Matcher:
                         hit = self._lookup_short(key, fuzzy and span == 1)
                         if hit:
                             tr = _union(ws)
-                            out.append(Match(hit[0], _ambiguous(hit), tr, _tile(tr, hit[0], slot_px)))
+                            out.append(_make(hit, tr, _tile(tr, hit[0], slot_px)))
                             i += span
                             matched = True
                             break

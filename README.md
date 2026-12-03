@@ -5,10 +5,12 @@ your screen and outlines each item by **your** rules. Only the item's border is 
 
 | Color | Meaning |
 |---|---|
-| **Green** | Worth looting: value ≥ your threshold (per slot by default), or tagged green by you |
-| **Purple** | Needed for a hideout upgrade (automatic), or tagged purple by you |
-| **Red** | Don't pick up: tagged red by you |
-| Gray dotted | Recognized but no rule applies (can be turned off) |
+| **Green** | Value per inventory slot is at or above your threshold (default **15k per slot**) |
+| **Red** | Below the threshold |
+| **Purple** | On your **Needed** list (control panel → *Needed* tab: search an item, Add) |
+| Gray | Ammo you haven't tagged in the Ammo tab (label shows pen / damage) |
+
+You can force any item to always green or always red in the Items tab.
 
 Each item gets a label with its **best sell price** and where to get it (Flea, or the best
 trader). Multi-slot items also show per-slot value. Ammo labels show **Pen / Damage**
@@ -80,10 +82,11 @@ such as `"<ctrl>+<f8>"`.
 
 ## Control panel
 
-- **Items tab**: search every item, sort by flea / trader / per-slot value, select rows
-  and tag them Green / Purple / Red. "No color" un-purples hideout items you've already
-  built. "Clear" goes back to the automatic rules. Hover a row to see which hideout
-  upgrades use it.
+- **Items tab**: search every item (including weapon parts), sort by flea / trader /
+  per-slot value. Select rows and mark them *Always green*, *Always red*, or *Add to
+  Needed*. *Clear* goes back to the price rule.
+- **Needed tab**: your own list of items you need (quests, hideout, crafts). They show
+  purple in game. Remove them once you have enough.
 - **Ammo tab**: filter by caliber and sort by pen, damage or armor damage. Tag rounds green
   (pick up) or red (drop). There are also quick rules: *Green if pen ≥ N* / *Red if pen < N*
   apply to the rows currently shown, so you can filter one caliber and tag it in two clicks.

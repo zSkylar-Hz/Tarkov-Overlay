@@ -23,7 +23,7 @@ def is_my_gear_type(item) -> bool:
     t = set(item.types or ())
     if t & WORN_TYPES:
         return True
-    if "wearable" in t and "gun" not in t:   # face covers, armbands, melee...
+    if "wearable" in t and not t & {"gun", "mods"}:   # face covers, armbands, melee (not NVGs/parts)
         return True
     return item.name.lower().startswith("secure container")
 

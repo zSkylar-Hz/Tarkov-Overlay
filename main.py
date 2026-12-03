@@ -120,6 +120,7 @@ def main():
     panel.settings_tab.debug_snapshot.connect(lambda: setattr(scanner, "debug_next", True))
     panel.items_tab.changed.connect(overlay.update)
     panel.ammo_tab.changed.connect(overlay.update)
+    panel.needed_tab.changed.connect(overlay.update)
 
     def toggle_overlay():
         store.settings.overlay_visible = not store.settings.overlay_visible
