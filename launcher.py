@@ -52,7 +52,7 @@ def pythonw():
     return str(w if w.exists() else exe)
 
 
-CHECK_EVERY_SEC = 10 * 60
+IDLE_CHECK_EVERY_SEC = 60 * 60  # while NOT playing; never checks while Tarkov is running
 
 
 def open_overlay():
@@ -86,23 +86,24 @@ def main():
         running = tarkov_running()
 
         if running and not was_running:
-            # Tarkov just started: open immediately, no waiting on update checks.
+            # Tarkov just started: open immediately. No update checks while playing.
             overlay = open_overlay()
-            last_check = 0.0  # ...then make sure we're on the latest version
         elif not running and was_running:
             if overlay is not None and overlay.poll() is None:
                 log("launcher: Tarkov closed, closing overlay")
                 overlay.terminate()
             overlay = None
+            last_check = 0.0  # game closed: grab any update now, ready for next time
         was_running = running
 
-        if time.time() - last_check > CHECK_EVERY_SEC:
+        if not running and time.time() - last_check > IDLE_CHECK_EVERY_SEC:
             last_check = time.time()
             if updater.check_and_update(sys.executable, log):
                 updater.ensure_deps(sys.executable, log)
-                restart_self(overlay)
+                restart_self()
 
         time.sleep(3)
+
 
 if __name__ == "__main__":
     try:

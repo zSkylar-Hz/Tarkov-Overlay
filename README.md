@@ -51,10 +51,11 @@ starts when you log into Windows. When `EscapeFromTarkov.exe` starts, the overla
 away, and it closes when Tarkov does. The control panel starts minimized: press **F10** to open
 it. Log: `%APPDATA%\TarkovOverlay\launcher.log`.
 
-**Auto-update:** the launcher checks `zSkylar-Hz/Tarkov-Overlay` every 10 minutes and when
-Tarkov starts. A new version is downloaded and installed by itself, with any new dependencies.
-If you're in game, the overlay restarts within a few seconds. Every start also checks that all
-dependencies are installed and repairs any that are missing. Updates only ever come from that
+**Auto-update:** updates are only checked and installed while you are **not** playing: when
+you log into Windows, right after Tarkov closes, and once an hour while the game isn't running.
+Nothing is downloaded or restarted while Tarkov is open. A new version is installed by itself,
+with any new dependencies. Every start also checks that all dependencies are installed and
+repairs any that are missing. Updates only ever come from that
 repo, which only its owner can push to.
 
 To remove everything: `uninstall.bat` (your settings and tags in `%APPDATA%\TarkovOverlay` are kept).
