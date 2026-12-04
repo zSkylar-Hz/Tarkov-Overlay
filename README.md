@@ -3,15 +3,28 @@
 A flea market price website for Escape from Tarkov's **Seasonal** market.
 **Open it: https://zskylar-hz.github.io/Tarkov-Overlay/** (nothing to install).
 
-- **Price search** (left): search any item by name or short name (`ledx`, `gpu`, `5.45 bs`...).
+Two tabs:
+
+**Flea**
+- **Price search** (left): search any item by name or short name (`ledx`, `gpu`, `m4a1`...).
   Each row shows the item name above its picture and the **current lowest flea price**, with
   how long ago that price was seen.
-- **Items I want to keep** (right): tick the box next to any item and it's added to this list,
-  with its picture, lowest price and the total of the whole list. Untick it to remove it. The
-  list is saved in your browser.
+- **Items I want to keep** (right): tick the box next to any item to add it here. Set how many
+  you have (1-25) with the up / down arrows, the arrow keys, or by typing; the price is
+  multiplied out and the whole list is totalled. Untick to remove.
 
-Prices come straight from [tarkov.dev](https://tarkov.dev) and refresh every **3 minutes**
-(the page shows a countdown). The whole site is the one file `index.html`.
+**Ammo**
+- Every round with the **armor class it pierces** (1-6, plus its penetration value) and its
+  **flesh damage** (buckshot shows pellets × damage). Filter by caliber, search, and sort by
+  armor pierce, damage or name.
+- Tick a round to add it to **Ammo I want to keep**.
+
+"Pierces armor class N" uses the usual rule of thumb: a round reliably goes through class N
+armor when its penetration is at least 10 × N.
+
+Everything comes straight from [tarkov.dev](https://tarkov.dev) and refreshes every
+**60 seconds** (the page shows a countdown). Your lists are saved in your browser. The whole
+site is the one file `index.html`.
 
 ## Removing the old overlay
 

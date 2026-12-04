@@ -5,27 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flea Market Prices</title>
 <style>
-/* Hosted on GitHub Pages. Loads prices straight from tarkov.dev (Seasonal) every 3 minutes.
-   Dark like the game's menus, one olive accent. Left: price search with a checkbox per
-   item. Right: the items you ticked ("keep"), saved in this browser. */
-:root{--bg:#121411;--panel:#191c17;--line:#2c3128;--ink:#e6e4da;--dim:#9a9c8f;--acc:#c9c27a;--bad:#c96b5a}
+/* Hosted on GitHub Pages. Loads Seasonal data straight from tarkov.dev every 60 seconds.
+   Dark like the game's menus, one olive accent. Two tabs:
+   Flea  - price search with a tick box per item; ticked items + how many (1-25) on the right.
+   Ammo  - armor class each round pierces + flesh damage; tick rounds to keep. */
+:root{--bg:#121411;--panel:#191c17;--line:#2c3128;--ink:#e6e4da;--dim:#9a9c8f;--acc:#c9c27a;--bad:#c96b5a;--off:#2a2e26}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
-header{border-bottom:1px solid var(--line);padding:16px max(3vw,14px) 12px}
+header{border-bottom:1px solid var(--line);padding:16px max(3vw,14px) 0}
 .top{max-width:1500px;margin:0 auto;display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap}
 h1{margin:0;font-size:clamp(24px,3.4vw,32px);line-height:1.1;font-weight:700}
 #status{font-size:14px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap}
 #status b{color:var(--ink);font-weight:600}
 .err{color:var(--bad)}
+nav{max-width:1500px;margin:12px auto 0;display:flex;gap:4px}
+nav a{padding:10px 22px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:var(--dim);text-decoration:none;font-weight:600;font-size:17px;margin-bottom:-1px}
+nav a:hover{color:var(--ink)}
+nav a[aria-current=page]{background:var(--panel);border-color:var(--line);color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
 .cols{max-width:1500px;margin:0 auto;padding:16px max(3vw,14px) 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.cols[hidden]{display:none}
 @media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
 section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
 h2{margin:0 0 10px;font-size:20px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
 h2 small{font-size:14px;font-weight:400;color:var(--dim)}
 h2 small b{color:var(--acc);font-size:17px}
-input[type=search]{width:100%;font:inherit;font-size:17px;padding:11px 13px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-.scroller{max-height:calc(100vh - 230px);overflow-y:auto;margin-top:8px}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters input{flex:1 1 220px}
+input[type=search],select{font:inherit;font-size:17px;padding:11px 13px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=search]{width:100%}
+select{flex:0 1 auto;max-width:100%}
+input:focus-visible,button:focus-visible,select:focus-visible,nav a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.scroller{max-height:calc(100vh - 270px);overflow-y:auto;margin-top:8px}
 @media(max-width:1000px){.scroller{max-height:none}}
 table{width:100%;border-collapse:collapse}
 th{font-size:13px;color:var(--dim);font-weight:600;text-align:left;padding:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
@@ -43,26 +53,60 @@ tr.kept td{background:#1f2318}
 .flash{animation:fl 1.2s ease-out}@keyframes fl{from{background:#3a3a22}to{background:transparent}}
 @media (prefers-reduced-motion:reduce){.flash{animation:none}}
 .empty{color:var(--dim);padding:18px 8px}
-/* big, easy checkbox */
+/* big, easy tick box */
 label.box{display:inline-grid;place-items:center;width:44px;height:44px;cursor:pointer}
 label.box input{appearance:none;width:26px;height:26px;margin:0;border:2px solid #5d6253;border-radius:5px;background:var(--bg);cursor:pointer;display:grid;place-items:center}
 label.box input:checked{background:var(--acc);border-color:var(--acc)}
 label.box input:checked::after{content:"";width:7px;height:13px;border:solid #121411;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
 label.box input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button{font:inherit;font-size:14px;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:#23271f;color:var(--dim);min-height:34px;padding:2px 12px}
-button:hover{border-color:var(--bad);color:var(--ink)}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:#23271f;color:var(--ink)}
+button.ghost{font-size:14px;color:var(--dim);min-height:34px;padding:2px 12px}
+button.ghost:hover{border-color:var(--bad);color:var(--ink)}
+/* how-many dial: number with up / down arrows */
+.dial{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:8px;background:var(--bg)}
+.dial input{width:48px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:18px;font-weight:700;text-align:center;-moz-appearance:textfield}
+.dial input::-webkit-inner-spin-button,.dial input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.dial .arrows{display:flex;flex-direction:column;border-left:1px solid var(--line)}
+.dial button{border:0;border-radius:0;width:34px;height:22px;padding:0;font-size:11px;line-height:1;background:#23271f;color:var(--ink)}
+.dial button+button{border-top:1px solid var(--line)}
+.dial button:hover:not(:disabled){background:#33382c;color:var(--acc)}
+.dial button:disabled{color:#4d5146;cursor:default}
+.each{font-size:13px;color:var(--dim);white-space:nowrap}
+/* armor class meter */
+.cls{display:inline-flex;gap:3px;vertical-align:middle}
+.cls i{width:18px;height:22px;border-radius:3px;background:var(--off);font:600 11px/22px "Segoe UI",system-ui,sans-serif;font-style:normal;text-align:center;color:#5d6253}
+.cls i.on{background:var(--acc);color:#121411}
+.pen{font-size:13px;color:var(--dim);margin-top:4px;white-space:nowrap}
+.big{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:14px;font-weight:500;color:var(--dim)}
+.mdmg{display:none;font-size:13px;color:var(--dim);margin-top:4px}.mdmg b{color:var(--ink);font-size:16px}
+@media(max-width:600px){
+  .ammo .icon{display:none}
+  .ammo td{padding:8px 4px}.ammo th{padding:8px 4px;font-size:12px}
+  .ammo th.c,.ammo td.c{width:40px}.ammo label.box{width:36px}
+  .cls{gap:2px}.cls i{width:12px;height:16px;line-height:16px;font-size:9px}
+  .pen{white-space:normal}
+  .ammo th.p,.ammo td.p{display:none}.mdmg{display:block}
+}
 </style>
 </head>
 <body>
-<header><div class="top">
-  <h1>Flea Market Prices</h1>
-  <div id="status"><span id="st">Loading prices from tarkov.dev...</span><span id="nx"></span></div>
-</div></header>
+<header>
+  <div class="top">
+    <h1>Flea Market Prices</h1>
+    <div id="status"><span id="st">Loading from tarkov.dev...</span><span id="nx"></span></div>
+  </div>
+  <nav aria-label="Sections">
+    <a href="#flea" id="t-flea">Flea</a>
+    <a href="#ammo" id="t-ammo">Ammo</a>
+  </nav>
+</header>
 
-<div class="cols">
+<!-- ====================== FLEA ====================== -->
+<div class="cols" id="v-flea">
   <section aria-labelledby="h-search">
     <h2 id="h-search">Price search</h2>
-    <input id="q" type="search" placeholder="Search any item, e.g. LEDX, GPU, M4A1, 5.45 BS..." autocomplete="off" autofocus>
+    <input id="q" type="search" placeholder="Search any item, e.g. LEDX, GPU, M4A1..." autocomplete="off">
     <div class="scroller">
       <table>
         <thead><tr><th class="c">Keep</th><th>Item</th><th class="p">Lowest flea price</th></tr></thead>
@@ -81,25 +125,72 @@ button:hover{border-color:var(--bad);color:var(--ink)}
       </table>
       <div id="kempty" class="empty">Nothing ticked yet. Search an item on the left and tick its box.</div>
     </div>
-    <div style="text-align:right;margin-top:10px"><button id="clear" hidden>Untick all</button></div>
+    <div style="text-align:right;margin-top:10px"><button class="ghost" id="clear" hidden>Untick all</button></div>
+  </section>
+</div>
+
+<!-- ====================== AMMO ====================== -->
+<div class="cols" id="v-ammo" hidden>
+  <section aria-labelledby="h-ammo">
+    <h2 id="h-ammo">Ammo</h2>
+    <div class="filters">
+      <input id="aq" type="search" placeholder="Search a round, e.g. M995, BS, PS..." autocomplete="off">
+      <select id="acal" aria-label="Caliber"><option value="">All calibers</option></select>
+      <select id="asort" aria-label="Sort by">
+        <option value="pen">Best armor pierce</option>
+        <option value="dmg">Most flesh damage</option>
+        <option value="name">Name</option>
+      </select>
+    </div>
+    <div class="scroller">
+      <table class="ammo">
+        <thead><tr><th class="c">Keep</th><th>Round</th><th>Pierces armor</th><th class="p">Flesh dmg</th></tr></thead>
+        <tbody id="arows"></tbody>
+      </table>
+      <div id="aempty" class="empty" hidden></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-akeep">
+    <h2 id="h-akeep">Ammo I want to keep <small id="atotal"></small></h2>
+    <div class="scroller">
+      <table class="ammo">
+        <thead><tr><th class="c">Keep</th><th>Round</th><th>Pierces armor</th><th class="p">Flesh dmg</th></tr></thead>
+        <tbody id="akeep"></tbody>
+      </table>
+      <div id="akempty" class="empty">No rounds ticked yet. Tick the box next to a round on the left.</div>
+    </div>
+    <div style="text-align:right;margin-top:10px"><button class="ghost" id="aclear" hidden>Untick all</button></div>
   </section>
 </div>
 
 <script>
 {
 const MODE = "pvp-season";                 // Seasonal market
-const REFRESH_MS = 3 * 60 * 1000;          // prices every 3 minutes
+const REFRESH_MS = 60 * 1000;              // new data every 60 seconds
+const MAX_QTY = 25;
 const BASE = "https://json.tarkov.dev/" + MODE + "/";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 const rub = v => "₽ " + Math.round(v).toLocaleString("en-US");
 const safeUrl = u => /^https:\/\/(assets\.)?tarkov\.dev\//.test(u || "") ? u : "";
+const clampQty = n => Math.max(1, Math.min(MAX_QTY, Math.round(+n) || 1));
 
-let items = [], byId = new Map(), prev = new Map(), names = null, nextAt = 0, timer = null;
-let keep = [];
-try { keep = JSON.parse(localStorage.getItem("keep") || "[]").filter(x => typeof x === "string"); } catch (e) {}
-function saveKeep() { try { localStorage.setItem("keep", JSON.stringify(keep)); } catch (e) {} }
+let items = [], byId = new Map(), ammo = [], prev = new Map(), names = null, nextAt = 0, timer = null;
+
+/* ---------- saved in this browser ---------- */
+function loadStore(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } }
+function saveStore(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+// flea keep list: {id: how many}. Older versions saved a plain list of ids.
+let keep = loadStore("keepQty", null);
+if (!keep || typeof keep !== "object" || Array.isArray(keep)) {
+  keep = {};
+  for (const id of loadStore("keep", [])) if (typeof id === "string") keep[id] = 1;
+}
+let akeep = new Set(loadStore("keepAmmo", []).filter(x => typeof x === "string"));
+const saveKeep = () => saveStore("keepQty", keep);
+const saveAkeep = () => saveStore("keepAmmo", [...akeep]);
 
 function ago(iso) {
   if (!iso) return "";
@@ -110,10 +201,10 @@ function ago(iso) {
   return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago";
 }
 
-function search(q) {
+function search(list, q, limit) {
   const n = norm(q), words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = [];
-  for (const i of items) {
+  for (const i of list) {
     let score = -1;
     if (i.ns === n) score = 0;
     else if (i.nn === n) score = 1;
@@ -124,63 +215,180 @@ function search(q) {
     if (score >= 0) out.push([score, i]);
   }
   out.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length);
-  return out.slice(0, 100).map(x => x[1]);
+  return out.slice(0, limit).map(x => x[1]);
 }
 
-function row(i) {
-  const on = keep.includes(i.id);
-  const changed = prev.has(i.id) && prev.get(i.id) !== i.low ? " flash" : "";
+const box = (i, on, kind) => `<td class="c"><label class="box" title="Keep"><input type="checkbox" data-${kind}="${esc(i.id)}" ${on ? "checked" : ""} aria-label="Keep ${esc(i.name)}"></label></td>`;
+function itemCell(i, extra = "") {
   const link = safeUrl(i.link), icon = safeUrl(i.icon);
   const name = link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(i.name)}</a>` : esc(i.name);
-  const price = i.low > 0
-    ? `<div class="price">${rub(i.low)}</div><div class="age">updated ${esc(ago(i.updated))}</div>`
-    : `<div class="price none">${i.noFlea ? "Can't be sold on flea" : "No offers right now"}</div>`;
-  return `<tr class="${on ? "kept" : ""}${changed}">
-    <td class="c"><label class="box" title="Keep"><input type="checkbox" data-id="${esc(i.id)}" ${on ? "checked" : ""} aria-label="Keep ${esc(i.name)}"></label></td>
-    <td><div class="name">${name}<span class="short">${esc(i.short)}</span></div>
-      ${icon ? `<img class="icon" loading="lazy" alt="" src="${esc(icon)}">` : '<div class="icon"></div>'}</td>
-    <td class="p">${price}</td></tr>`;
+  return `<td><div class="name">${name}<span class="short">${esc(i.short)}</span></div>
+    ${icon ? `<img class="icon" loading="lazy" alt="" src="${esc(icon)}">` : '<div class="icon"></div>'}${extra}</td>`;
+}
+
+/* ====================== FLEA ====================== */
+function fleaRow(i, inKeepList) {
+  const qty = keep[i.id] || 0, on = qty > 0;
+  const changed = prev.has(i.id) && prev.get(i.id) !== i.low ? " flash" : "";
+  const dial = inKeepList ? `<div class="dial" role="group" aria-label="How many">
+      <input type="number" min="1" max="${MAX_QTY}" value="${qty}" data-qty="${esc(i.id)}" aria-label="How many ${esc(i.name)}">
+      <span class="arrows"><button data-up="${esc(i.id)}" aria-label="One more" ${qty >= MAX_QTY ? "disabled" : ""}>▲</button>
+      <button data-down="${esc(i.id)}" aria-label="One less" ${qty <= 1 ? "disabled" : ""}>▼</button></span></div>` : "";
+  let price;
+  if (i.low <= 0) price = `<div class="price none">${i.noFlea ? "Can't be sold on flea" : "No offers right now"}</div>`;
+  else if (inKeepList && qty > 1) price = `<div class="price">${rub(i.low * qty)}</div><div class="each">${qty} × ${rub(i.low)}</div><div class="age">updated ${esc(ago(i.updated))}</div>`;
+  else price = `<div class="price">${rub(i.low)}</div><div class="age">updated ${esc(ago(i.updated))}</div>`;
+  return `<tr class="${on ? "kept" : ""}${changed}">${box(i, on, "id")}${itemCell(i, dial)}<td class="p">${price}</td></tr>`;
 }
 
 function renderSearch() {
   const q = $("q").value.trim();
   let list, note = "";
-  if (norm(q)) list = search(q);
+  if (norm(q)) list = search(items, q, 100);
   else {
     list = items.filter(i => i.low > 0).sort((a, b) => b.low - a.low).slice(0, 50);
     if (list.length) note = '<tr><td colspan="3" class="age">Type to search. Showing the 50 most expensive items.</td></tr>';
   }
-  $("rows").innerHTML = note + list.map(row).join("");
-  const e = $("empty");
-  e.hidden = list.length > 0;
-  e.textContent = items.length ? `No item matches "${q}".` : "";
+  $("rows").innerHTML = note + list.map(i => fleaRow(i, false)).join("");
+  $("empty").hidden = list.length > 0;
+  $("empty").textContent = items.length ? `No item matches "${q}".` : "";
 }
 
 function renderKeep() {
-  const list = keep.map(id => byId.get(id)).filter(Boolean).sort((a, b) => b.low - a.low);
-  $("keep").innerHTML = list.map(row).join("");
+  const list = Object.keys(keep).map(id => byId.get(id)).filter(Boolean).sort((a, b) => b.low * keep[b.id] - a.low * keep[a.id]);
+  $("keep").innerHTML = list.map(i => fleaRow(i, true)).join("");
   $("kempty").hidden = list.length > 0;
   $("clear").hidden = list.length === 0;
-  const total = list.reduce((s, i) => s + (i.low > 0 ? i.low : 0), 0);
-  $("total").innerHTML = list.length ? `${list.length} item${list.length > 1 ? "s" : ""} · total <b>${rub(total)}</b>` : "";
+  const count = list.reduce((s, i) => s + keep[i.id], 0);
+  const total = list.reduce((s, i) => s + (i.low > 0 ? i.low * keep[i.id] : 0), 0);
+  $("total").innerHTML = list.length ? `${count} item${count > 1 ? "s" : ""} · total <b>${rub(total)}</b>` : "";
 }
 
-document.addEventListener("change", e => {
-  const id = e.target.dataset && e.target.dataset.id;
-  if (!id) return;
-  keep = e.target.checked ? [...new Set([...keep, id])] : keep.filter(k => k !== id);
+function setQty(id, n) {
+  if (!keep[id]) return;
+  keep[id] = clampQty(n);
   saveKeep();
+  const y = $("keep").parentElement.parentElement.scrollTop;
   renderKeep();
-  // keep the search list where it is, just update the tick + highlight
-  for (const cb of document.querySelectorAll(`#rows input[data-id="${CSS.escape(id)}"]`)) {
-    cb.checked = e.target.checked;
-    cb.closest("tr").classList.toggle("kept", e.target.checked);
+  $("keep").parentElement.parentElement.scrollTop = y;
+}
+
+/* ====================== AMMO ====================== */
+const CALIBERS = {   // readable names; anything not listed uses the start of its rounds' names
+  Caliber1143x23ACP: ".45 ACP", Caliber127x33: ".50 AE", Caliber127x99: ".50 BMG", Caliber762x35: ".300 Blackout",
+  Caliber86x70: ".338 Lapua Magnum", Caliber9x33R: ".357 Magnum", Caliber366TKM: ".366 TKM", Caliber12g: "12 gauge",
+  Caliber20g: "20 gauge", Caliber23x75: "23x75mm (KS-23)", Caliber40x46: "40x46mm grenade", Caliber40mmRU: "40mm VOG",
+  Caliber26x75: "26x75mm flare", Caliber762x51: "7.62x51mm NATO", Caliber762x54R: "7.62x54mm R",
+  Caliber762x25TT: "7.62x25mm TT", Caliber9x18PM: "9x18mm PM", Caliber556x45NATO: "5.56x45mm NATO",
+};
+// A round reliably goes through armor of class N when its penetration is at least 10 x N.
+const pierces = pen => Math.max(0, Math.min(6, Math.floor(pen / 10)));
+
+function ammoRow(a) {
+  const on = akeep.has(a.id), cls = pierces(a.pen);
+  const meter = [1, 2, 3, 4, 5, 6].map(n => `<i class="${n <= cls ? "on" : ""}">${n}</i>`).join("");
+  const dmg = a.pellets > 1
+    ? `<div class="big">${a.dmg * a.pellets} <small>(${a.pellets} × ${a.dmg})</small></div>`
+    : `<div class="big">${a.dmg}</div>`;
+  return `<tr class="${on ? "kept" : ""}">${box(a, on, "ammo")}${itemCell(a, `<div class="pen">${esc(a.cal)}</div>`)}
+    <td><span class="cls" role="img" aria-label="${cls ? "Pierces up to armor class " + cls : "Does not pierce class 1"}">${meter}</span>
+      <div class="pen">${cls ? "up to class " + cls : "no armor"} · pen ${a.pen}</div>
+      <div class="mdmg">Flesh damage <b>${a.pellets > 1 ? `${a.dmg * a.pellets} (${a.pellets} × ${a.dmg})` : a.dmg}</b></div></td>
+    <td class="p">${dmg}</td></tr>`;
+}
+
+function sortAmmo(list) {
+  const by = $("asort").value;
+  if (by === "dmg") return list.sort((a, b) => b.dmg * b.pellets - a.dmg * a.pellets || b.pen - a.pen);
+  if (by === "name") return list.sort((a, b) => a.name.localeCompare(b.name));
+  return list.sort((a, b) => b.pen - a.pen || b.dmg - a.dmg);
+}
+
+function renderAmmo() {
+  const q = $("aq").value.trim(), cal = $("acal").value;
+  let list = norm(q) ? search(ammo, q, 300) : ammo.slice();
+  if (cal) list = list.filter(a => a.calKey === cal);
+  list = sortAmmo(list);
+  $("arows").innerHTML = list.map(ammoRow).join("");
+  $("aempty").hidden = list.length > 0;
+  $("aempty").textContent = ammo.length ? "No round matches." : "";
+}
+
+function renderAkeep() {
+  const list = sortAmmo([...akeep].map(id => byId.get(id)).filter(a => a && a.isAmmo));
+  $("akeep").innerHTML = list.map(ammoRow).join("");
+  $("akempty").hidden = list.length > 0;
+  $("aclear").hidden = list.length === 0;
+  $("atotal").textContent = list.length ? `${list.length} round${list.length > 1 ? "s" : ""}` : "";
+}
+
+function fillCalibers() {
+  const sel = $("acal"), cur = sel.value;
+  const cals = new Map();
+  for (const a of ammo) cals.set(a.calKey, a.cal);
+  sel.innerHTML = '<option value="">All calibers</option>' +
+    [...cals].sort((x, y) => x[1].localeCompare(y[1], undefined, {numeric: true}))
+      .map(([k, label]) => `<option value="${esc(k)}">${esc(label)}</option>`).join("");
+  sel.value = cals.has(cur) ? cur : "";
+}
+
+/* ====================== events ====================== */
+document.addEventListener("change", e => {
+  const d = e.target.dataset || {};
+  if (d.id) {
+    if (e.target.checked) keep[d.id] = keep[d.id] || 1; else delete keep[d.id];
+    saveKeep(); renderKeep();
+    for (const cb of document.querySelectorAll(`#rows input[data-id="${CSS.escape(d.id)}"]`)) {
+      cb.checked = e.target.checked; cb.closest("tr").classList.toggle("kept", e.target.checked);
+    }
+  } else if (d.ammo) {
+    if (e.target.checked) akeep.add(d.ammo); else akeep.delete(d.ammo);
+    saveAkeep(); renderAkeep();
+    for (const cb of document.querySelectorAll(`#arows input[data-ammo="${CSS.escape(d.ammo)}"]`)) {
+      cb.checked = e.target.checked; cb.closest("tr").classList.toggle("kept", e.target.checked);
+    }
+  } else if (d.qty) {
+    setQty(d.qty, e.target.value);
   }
 });
-// a picture that can't load: show the empty frame instead of a broken-image icon
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.up) setQty(b.dataset.up, keep[b.dataset.up] + 1);
+  else if (b.dataset.down) setQty(b.dataset.down, keep[b.dataset.down] - 1);
+});
+document.addEventListener("keydown", e => {   // arrow keys in the number box
+  const id = e.target.dataset && e.target.dataset.qty;
+  if (!id || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  setQty(id, keep[id] + (e.key === "ArrowUp" ? 1 : -1));
+  const el = document.querySelector(`#keep input[data-qty="${CSS.escape(id)}"]`);
+  if (el) el.focus();
+});
 document.addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.style.visibility = "hidden"; }, true);
-$("clear").addEventListener("click", () => { keep = []; saveKeep(); renderKeep(); renderSearch(); });
+$("clear").addEventListener("click", () => { keep = {}; saveKeep(); renderKeep(); renderSearch(); });
+$("aclear").addEventListener("click", () => { akeep.clear(); saveAkeep(); renderAkeep(); renderAmmo(); });
 
+let deb;
+const later = fn => () => { clearTimeout(deb); deb = setTimeout(fn, 80); };
+$("q").addEventListener("input", later(renderSearch));
+$("aq").addEventListener("input", later(renderAmmo));
+$("acal").addEventListener("change", renderAmmo);
+$("asort").addEventListener("change", () => { renderAmmo(); renderAkeep(); });
+
+/* ---------- tabs (#flea / #ammo) ---------- */
+function showTab() {
+  const tab = location.hash === "#ammo" ? "ammo" : "flea";
+  for (const t of ["flea", "ammo"]) {
+    $("v-" + t).hidden = t !== tab;
+    if (t === tab) $("t-" + t).setAttribute("aria-current", "page"); else $("t-" + t).removeAttribute("aria-current");
+  }
+  document.title = tab === "ammo" ? "Ammo - Flea Market Prices" : "Flea Market Prices";
+}
+window.addEventListener("hashchange", showTab);
+showTab();
+
+/* ---------- data: refreshed every 60 seconds ---------- */
 async function getJson(name) {
   const r = await fetch(BASE + name, {cache: "no-store"});
   if (!r.ok) throw new Error(`tarkov.dev answered ${r.status}`);
@@ -193,24 +401,41 @@ async function load() {
     const [raw, tr] = await Promise.all([getJson("items"), names ? names : getJson("items_en")]);
     names = tr;
     prev = new Map(items.map(i => [i.id, i.low]));
-    const list = [];
+    const list = [], rounds = [], calNames = new Map();
     for (const it of Object.values(raw.items || {})) {
       const types = it.types || [];
       if (types.includes("preset")) continue;            // pre-built guns, not real listings
       const name = names[it.name], short = names[it.shortName] || "";
       if (!name) continue;
-      list.push({id: it.id, name, short, low: it.lastLowPrice || 0, updated: it.updated || "",
+      const i = {id: it.id, name, short, low: it.lastLowPrice || 0, updated: it.updated || "",
                  noFlea: types.includes("noFlea"), link: it.link || "", icon: it.iconLink || it.gridImageLink || "",
-                 nn: norm(name), ns: norm(short), lname: name.toLowerCase(), lshort: short.toLowerCase()});
+                 nn: norm(name), ns: norm(short), lname: name.toLowerCase(), lshort: short.toLowerCase()};
+      const p = it.properties || {};
+      if (p.propertiesType === "ItemPropertiesAmmo" && p.caliber) {
+        Object.assign(i, {isAmmo: true, calKey: p.caliber, pen: p.penetrationPower || 0,
+                          dmg: p.damage || 0, pellets: p.projectileCount || 1});
+        // caliber label = how the game writes it at the start of the round's name ("5.45x39mm")
+        const lbl = name.split(" ")[0];
+        const c = calNames.get(p.caliber) || new Map();
+        c.set(lbl, (c.get(lbl) || 0) + 1);
+        calNames.set(p.caliber, c);
+        rounds.push(i);
+      }
+      list.push(i);
     }
-    items = list;
+    for (const a of rounds) {
+      const c = calNames.get(a.calKey);
+      a.cal = CALIBERS[a.calKey] || [...c].sort((x, y) => y[1] - x[1])[0][0];
+    }
+    items = list; ammo = rounds;
     byId = new Map(items.map(i => [i.id, i]));
     nextAt = Date.now() + REFRESH_MS;
-    $("st").innerHTML = `Seasonal market · <b>${items.length.toLocaleString()}</b>&nbsp;items · prices from ${new Date().toLocaleTimeString()}`;
-    renderSearch(); renderKeep();
+    $("st").innerHTML = `Seasonal market · <b>${items.length.toLocaleString()}</b>&nbsp;items · updated ${new Date().toLocaleTimeString()}`;
+    fillCalibers();
+    renderSearch(); renderKeep(); renderAmmo(); renderAkeep();
     timer = setTimeout(load, REFRESH_MS);
   } catch (err) {
-    $("st").innerHTML = `<span class="err">Could not load prices from tarkov.dev (${esc(err.message || err)})</span> - retrying in 30 s`;
+    $("st").innerHTML = `<span class="err">Could not load from tarkov.dev (${esc(err.message || err)})</span> - retrying in 30 s`;
     nextAt = Date.now() + 30000;
     timer = setTimeout(load, 30000);
   }
@@ -222,8 +447,6 @@ setInterval(() => {
   $("nx").textContent = `next update in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }, 1000);
 
-let deb;
-$("q").addEventListener("input", () => { clearTimeout(deb); deb = setTimeout(renderSearch, 80); });
 load();
 }
 </script>
