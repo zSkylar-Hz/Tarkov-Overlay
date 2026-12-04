@@ -72,6 +72,7 @@ button.ghost:hover{border-color:var(--bad);color:var(--ink)}
 .dial button:hover:not(:disabled){background:#33382c;color:var(--acc)}
 .dial button:disabled{color:#4d5146;cursor:default}
 .each{font-size:13px;color:var(--dim);white-space:nowrap}
+.chg{font-size:13px;font-weight:600;white-space:nowrap}.chg.up{color:#8fcf6b}.chg.down{color:var(--bad)}
 /* armor class meter */
 .cls{display:inline-flex;gap:3px;vertical-align:middle}
 .cls i{width:18px;height:22px;border-radius:3px;background:var(--off);font:600 11px/22px "Segoe UI",system-ui,sans-serif;font-style:normal;text-align:center;color:#5d6253}
@@ -227,6 +228,12 @@ function itemCell(i, extra = "") {
 }
 
 /* ====================== FLEA ====================== */
+function change(i) {      // price moved since the page was opened
+  const c = changes.get(i.id);
+  if (!c) return "";
+  const d = i.low - c.from, up = d > 0;
+  return `<div class="chg ${up ? "up" : "down"}">${up ? "\u25b2" : "\u25bc"} ${rub(Math.abs(d))} at ${esc(clock(c.at))} (was ${rub(c.from)})</div>`;
+}
 function fleaRow(i, inKeepList) {
   const qty = keep[i.id] || 0, on = qty > 0;
   const changed = prev.has(i.id) && prev.get(i.id) !== i.low ? " flash" : "";
@@ -236,8 +243,8 @@ function fleaRow(i, inKeepList) {
       <button data-down="${esc(i.id)}" aria-label="One less" ${qty <= 1 ? "disabled" : ""}>▼</button></span></div>` : "";
   let price;
   if (i.low <= 0) price = `<div class="price none">${i.noFlea ? "Can't be sold on flea" : "No offers right now"}</div>`;
-  else if (inKeepList && qty > 1) price = `<div class="price">${rub(i.low * qty)}</div><div class="each">${qty} × ${rub(i.low)}</div><div class="age">updated ${esc(ago(i.updated))}</div>`;
-  else price = `<div class="price">${rub(i.low)}</div><div class="age">updated ${esc(ago(i.updated))}</div>`;
+  else if (inKeepList && qty > 1) price = `<div class="price">${rub(i.low * qty)}</div><div class="each">${qty} × ${rub(i.low)}</div>${change(i)}<div class="age">seen on flea ${esc(ago(i.updated))}</div>`;
+  else price = `<div class="price">${rub(i.low)}</div>${change(i)}<div class="age">seen on flea ${esc(ago(i.updated))}</div>`;
   return `<tr class="${on ? "kept" : ""}${changed}">${box(i, on, "id")}${itemCell(i, dial)}<td class="p">${price}</td></tr>`;
 }
 
@@ -392,14 +399,31 @@ showTab();
 async function getJson(name) {
   const r = await fetch(BASE + name, {cache: "no-store"});
   if (!r.ok) throw new Error(`tarkov.dev answered ${r.status}`);
-  return (await r.json()).data;
+  return {data: (await r.json()).data, modified: r.headers.get("Last-Modified") || ""};
+}
+// tarkov.dev publishes a new price file about every 10 minutes; we check every 60 s so a new
+// file shows up within a minute. Unchanged files are skipped.
+let published = "", changes = new Map();   // id -> {from, at}: prices that moved while the page is open
+const clock = d => d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+function showStatus() {
+  const pub = published ? clock(new Date(published)) : "?";
+  $("st").innerHTML = `Seasonal market \u00b7 <b>${items.length.toLocaleString()}</b>&nbsp;items \u00b7 ` +
+    `tarkov.dev prices from <b>${esc(pub)}</b> (they publish new prices about every 10 min) \u00b7 checked ${new Date().toLocaleTimeString()}`;
 }
 
 async function load() {
   clearTimeout(timer);
   try {
-    const [raw, tr] = await Promise.all([getJson("items"), names ? names : getJson("items_en")]);
-    names = tr;
+    const [res, tr] = await Promise.all([getJson("items"), names ? {data: names} : getJson("items_en")]);
+    names = tr.data;
+    if (items.length && res.modified && res.modified === published) {   // same file as last time
+      nextAt = Date.now() + REFRESH_MS;
+      showStatus();
+      timer = setTimeout(load, REFRESH_MS);
+      return;
+    }
+    const raw = res.data;
+    const firstLoad = !items.length;
     prev = new Map(items.map(i => [i.id, i.low]));
     const list = [], rounds = [], calNames = new Map();
     for (const it of Object.values(raw.items || {})) {
@@ -429,8 +453,16 @@ async function load() {
     }
     items = list; ammo = rounds;
     byId = new Map(items.map(i => [i.id, i]));
+    published = res.modified;
+    if (!firstLoad) {
+      const at = published ? new Date(published) : new Date();
+      for (const i of items) {
+        const was = prev.get(i.id);
+        if (was > 0 && i.low > 0 && was !== i.low) changes.set(i.id, {from: was, at});
+      }
+    }
     nextAt = Date.now() + REFRESH_MS;
-    $("st").innerHTML = `Seasonal market · <b>${items.length.toLocaleString()}</b>&nbsp;items · updated ${new Date().toLocaleTimeString()}`;
+    showStatus();
     fillCalibers();
     renderSearch(); renderKeep(); renderAmmo(); renderAkeep();
     timer = setTimeout(load, REFRESH_MS);
@@ -440,11 +472,14 @@ async function load() {
     timer = setTimeout(load, 30000);
   }
 }
+document.addEventListener("visibilitychange", () => {   // back to the tab: check right away
+  if (!document.hidden && items.length && Date.now() > nextAt - REFRESH_MS + 15000) load();
+});
 
 setInterval(() => {
   if (!nextAt) return;
   const s = Math.max(0, Math.round((nextAt - Date.now()) / 1000));
-  $("nx").textContent = `next update in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("nx").textContent = `next check in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }, 1000);
 
 load();

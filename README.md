@@ -22,8 +22,11 @@ Two tabs:
 "Pierces armor class N" uses the usual rule of thumb: a round reliably goes through class N
 armor when its penetration is at least 10 × N.
 
-Everything comes straight from [tarkov.dev](https://tarkov.dev) and refreshes every
-**60 seconds** (the page shows a countdown). Your lists are saved in your browser. The whole
+Everything comes straight from [tarkov.dev](https://tarkov.dev). The page checks for new data
+every **60 seconds**; tarkov.dev itself publishes new prices about every **10 minutes**, and
+each time only re-prices the items its scanner saw again. The top bar shows when the prices
+you're looking at were published. A price that changes while the page is open gets a green ▲
+or red ▼ with the old price. Your lists are saved in your browser. The whole
 site is the one file `index.html`.
 
 ## Removing the old overlay
